@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useTranslations } from "@/lib/i18n/use-translations";
 import type { DistanceRing } from "@/lib/geo/distance-ring";
 import type { DisplayLocation } from "@/lib/types/location";
-import { chipClassName } from "./time-filter-bar";
+import { chipClassName } from "./day-jump-bar";
 
 interface FilterChipsProps {
 	locations: DisplayLocation[];

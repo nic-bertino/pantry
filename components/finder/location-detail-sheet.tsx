@@ -25,6 +25,19 @@ import type { DisplayLocation } from "@/lib/types/location";
 import { cn } from "@/lib/utils";
 import { SessionStatus } from "./session-status";
 
+/** Equal-width action, an icon over one short label, so three fit across a phone */
+const ACTION_CLASS = "h-14 min-w-0 flex-1 shrink flex-col gap-0.5 px-1";
+
+/** Whole miles are enough to weigh a trip; under a mile, keep one decimal */
+function roundedMiles(distance: number): string {
+	return distance < 1 ? distance.toFixed(1) : String(Math.round(distance));
+}
+
+/** A web address as people say it: no scheme, no www, no trailing slash */
+function displayUrl(url: string): string {
+	return url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+}
+
 function useIsMobile(breakpoint = 640) {
 	const [isMobile, setIsMobile] = useState(true);
 
@@ -58,7 +71,7 @@ export function LocationDetailSheet({
 	if (!location) return null;
 
 	const name = tBilingual(location.name);
-	const description = tBilingual(location.description);
+	const description = tBilingual(location.description).trim();
 	const eligibility = tBilingual(location.eligibility);
 	const scheduleText = tBilingual(location.rawScheduleText);
 	const hoursRows = parseHoursText(scheduleText, locale);
@@ -82,45 +95,45 @@ export function LocationDetailSheet({
 
 	const fullAddress = `${location.address}, ${location.city}, ${location.state} ${location.postcode}`;
 	const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
+	const distance =
+		location.distance !== undefined
+			? t("milesAway", { miles: roundedMiles(location.distance) })
+			: null;
 	const phoneUrl = location.phone
 		? `tel:${location.phone.replace(/[^0-9+]/g, "")}`
 		: null;
 
 	const detailBody = (
 		<div className="space-y-5">
-			<div className="space-y-3">
-				{/* Primary action */}
-				<Button asChild className="w-full">
-					<a href={mapsUrl} target="_blank" rel="noopener noreferrer">
-						<MapPinIcon className="mr-2 h-4 w-4" />
-						{t("directions")}
+			{/* One row of actions. The facts behind them are spelled out under Details */}
+			<div className="flex gap-2">
+				<Button asChild className={ACTION_CLASS}>
+					<a
+						href={mapsUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						// The distance stands in for the label, so name the action too
+						aria-label={distance ? `${t("directions")}, ${distance}` : undefined}
+					>
+						<MapPinIcon aria-hidden="true" className="h-4 w-4" />
+						<span>{distance ?? t("directions")}</span>
 					</a>
 				</Button>
-
-				{/* Secondary actions */}
-				{(phoneUrl || location.website) && (
-					<div className="flex gap-3">
-						{phoneUrl && (
-							<Button variant="outline" asChild className="flex-1">
-								<a href={phoneUrl}>
-									<PhoneIcon className="mr-2 h-4 w-4" />
-									{location.phone}
-								</a>
-							</Button>
-						)}
-						{location.website && (
-							<Button variant="outline" asChild className="flex-1">
-								<a
-									href={location.website}
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									<GlobeIcon className="mr-2 h-4 w-4" />
-									{t("website")}
-								</a>
-							</Button>
-						)}
-					</div>
+				{phoneUrl && (
+					<Button variant="outline" asChild className={ACTION_CLASS}>
+						<a href={phoneUrl}>
+							<PhoneIcon aria-hidden="true" className="h-4 w-4" />
+							<span>{t("call")}</span>
+						</a>
+					</Button>
+				)}
+				{location.website && (
+					<Button variant="outline" asChild className={ACTION_CLASS}>
+						<a href={location.website} target="_blank" rel="noopener noreferrer">
+							<GlobeIcon aria-hidden="true" className="h-4 w-4" />
+							<span>{t("website")}</span>
+						</a>
+					</Button>
 				)}
 			</div>
 
@@ -166,11 +179,36 @@ export function LocationDetailSheet({
 				</section>
 			)}
 
-			{/* Description */}
-			{description && <p className="text-foreground/70">{description}</p>}
+			{/* The place's own note. Some give one line per day, so keep the line breaks */}
+			{description && (
+				<section>
+					<h3 className="mb-1.5 font-semibold text-foreground">{t("goodToKnow")}</h3>
+					<p className="whitespace-pre-line text-foreground">{description}</p>
+				</section>
+			)}
 
-			{/* Address */}
-			<p className="text-muted-foreground">{fullAddress}</p>
+			{/* Details: the plain facts, to read, copy or say aloud */}
+			<section>
+				<h3 className="mb-1.5 font-semibold text-foreground">{t("details")}</h3>
+				<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
+					<dt>{t("address")}</dt>
+					<dd className="text-foreground">{fullAddress}</dd>
+					{location.phone && (
+						<>
+							<dt>{t("phone")}</dt>
+							<dd className="text-foreground tabular-nums">{location.phone}</dd>
+						</>
+					)}
+					{location.website && (
+						<>
+							<dt>{t("website")}</dt>
+							<dd className="break-words text-foreground [overflow-wrap:anywhere]">
+								{displayUrl(location.website)}
+							</dd>
+						</>
+					)}
+				</dl>
+			</section>
 		</div>
 	);
 

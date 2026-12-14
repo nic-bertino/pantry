@@ -2,12 +2,14 @@
 
 import { useState, useCallback } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { useLocationParam } from "@/hooks/use-location-param";
 import type { LocationGroup } from "@/hooks/use-locations";
 import type { DistanceRing } from "@/lib/geo/distance-ring";
 import type { DisplayLocation, TimeFilter } from "@/lib/types/location";
 import { approximateCount } from "@/lib/format/count";
 import { formatDateInZone } from "@/lib/format/session";
 import { useTranslations } from "@/lib/i18n/use-translations";
+import { sectionId } from "./day-jump-bar";
 import { EmptyState } from "./empty-state";
 import { LocationCard } from "./location-card";
 import { LocationDetailSheet } from "./location-detail-sheet";
@@ -64,7 +66,7 @@ function GroupHeading({ group, id }: { group: LocationGroup; id: string }) {
 	return (
 		<h2
 			id={id}
-			className="sticky top-[calc(3.5rem+1px)] z-30 -mx-1 mb-1 flex items-baseline gap-2 bg-background/95 px-2 py-2 text-sm font-semibold backdrop-blur supports-[backdrop-filter]:bg-background/80"
+			className="sticky top-[calc(3.5rem+1px)] z-30 -mx-1 mb-1 flex items-baseline gap-2 bg-background px-2 py-2 text-sm font-semibold"
 		>
 			{title}
 			{date && <span className="font-normal text-muted-foreground">{date}</span>}
@@ -72,12 +74,20 @@ function GroupHeading({ group, id }: { group: LocationGroup; id: string }) {
 	);
 }
 
+/**
+ * Cards that can be in view when the list first shows, on a tall screen.
+ * They render in full; the rest wait until scrolled near.
+ */
+const FIRST_SCREEN = 12;
+
 interface LocationListProps {
 	groups: LocationGroup[];
 	/** Locations without a parseable schedule */
 	unknown: DisplayLocation[];
 	/** Upcoming sessions, suggested when nothing matches */
 	nextUp: DisplayLocation[];
+	/** Every location, so a link to one opens whatever the filters show */
+	allLocations: DisplayLocation[];
 	filter: TimeFilter;
 	distanceFilter: DistanceRing;
 	/** Per-filter counts within the distance ring, and ignoring it */
@@ -93,6 +103,7 @@ export function LocationList({
 	groups,
 	unknown,
 	nextUp,
+	allLocations,
 	filter,
 	distanceFilter,
 	counts,
@@ -103,19 +114,34 @@ export function LocationList({
 	onClearDistance,
 }: LocationListProps) {
 	const { t } = useTranslations();
-	const [selectedLocation, setSelectedLocation] =
-		useState<DisplayLocation | null>(null);
-	const [sheetOpen, setSheetOpen] = useState(false);
+	// The open location lives in the URL, so Back closes the details
+	const { id: openId, open: openLocation, close: closeLocation } =
+		useLocationParam();
+	const openedLocation = openId
+		? (allLocations.find((location) => location.id === openId) ?? null)
+		: null;
+	// Keep the last one shown so the sheet has content while it animates out
+	const [lastShown, setLastShown] = useState<DisplayLocation | null>(null);
+	if (openedLocation && openedLocation !== lastShown) {
+		setLastShown(openedLocation);
+	}
 	const [showUnknown, setShowUnknown] = useState(false);
 
-	const handleLocationSelect = useCallback((location: DisplayLocation) => {
-		setSelectedLocation(location);
-		setSheetOpen(true);
-	}, []);
+	const handleLocationSelect = useCallback(
+		(location: DisplayLocation) => openLocation(location.id),
+		[openLocation],
+	);
+	const handleSheetOpenChange = useCallback(
+		(open: boolean) => {
+			if (!open) closeLocation();
+		},
+		[closeLocation],
+	);
 
 	if (isLoading) {
 		return (
-			<div className="container mx-auto max-w-3xl px-4 py-4">
+			// A screen tall, so the footer doesn't show and then jump away
+			<div className="container mx-auto min-h-dvh max-w-3xl px-4 py-4">
 				<div className="space-y-2">
 					{[...Array(3)].map((_, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: static skeleton list
@@ -129,6 +155,13 @@ export function LocationList({
 	// The filter chip already says "Open now", so a heading would repeat it
 	const showHeadings = filter !== "open-now";
 	const isEmpty = groups.length === 0 && unknown.length === 0;
+
+	// How many cards come before each group, to count from the top of the list
+	const cardsBefore = groups.map((_, groupIndex) =>
+		groups
+			.slice(0, groupIndex)
+			.reduce((count, earlier) => count + earlier.locations.length, 0),
+	);
 
 	return (
 		<>
@@ -146,20 +179,30 @@ export function LocationList({
 				/>
 			) : (
 				<div className="container mx-auto max-w-3xl px-4 py-4">
-					{groups.map((group) => {
+					{groups.map((group, groupIndex) => {
 						const headingId = `group-${group.key}`;
 						return (
 							<section
 								key={group.key}
+								id={sectionId(group)}
 								aria-labelledby={showHeadings ? headingId : undefined}
-								className="mt-4 first:mt-0"
+								// A day chip moves focus here, so Tab carries on from this day
+								tabIndex={-1}
+								// Lands a jump just below the pinned day bar
+								className="mt-4 scroll-mt-[calc(3.5rem+1px)] first:mt-0 focus:outline-none"
 							>
 								{showHeadings && <GroupHeading group={group} id={headingId} />}
 								<div className="space-y-2">
-									{group.locations.map((location) => (
+									{group.locations.map((location, index) => (
 										<div
 											key={location.id}
-											style={{ contentVisibility: "auto", containIntrinsicSize: "0 80px" }}
+											// A deferred card holds a guessed height until it renders,
+											// which moves everything under it. Not on the first screen.
+											style={
+												cardsBefore[groupIndex] + index < FIRST_SCREEN
+													? undefined
+													: { contentVisibility: "auto", containIntrinsicSize: "0 80px" }
+											}
 										>
 											<LocationCardWrapper
 												location={location}
@@ -214,10 +257,10 @@ export function LocationList({
 			)}
 
 			<LocationDetailSheet
-				location={selectedLocation}
+				location={openedLocation ?? lastShown}
 				now={now}
-				open={sheetOpen}
-				onOpenChange={setSheetOpen}
+				open={openedLocation !== null}
+				onOpenChange={handleSheetOpenChange}
 			/>
 		</>
 	);

@@ -38,6 +38,56 @@ function loadSavedZipLocation(): {
 	return null;
 }
 
+/** Whether an earlier visit saved a ZIP location. Browser only. */
+export function hasSavedZipLocation(): boolean {
+	return loadSavedZipLocation() !== null;
+}
+
+// Set while the browser lets us read the location without asking. It holds
+// no location, only that the next visit can expect one.
+const BROWSER_STORAGE_KEY = "pantry-browser-location";
+
+function rememberBrowserLocation(allowed: boolean) {
+	try {
+		if (allowed) window.localStorage.setItem(BROWSER_STORAGE_KEY, "1");
+		else window.localStorage.removeItem(BROWSER_STORAGE_KEY);
+	} catch {
+		// Storage unavailable — the next visit just won't expect a location
+	}
+}
+
+/**
+ * What the browser says about location, or null when it can't be asked
+ * (older Safari) or won't say.
+ */
+function queryLocationPermission(): Promise<PermissionState | null> {
+	try {
+		if (!navigator.permissions?.query) return Promise.resolve(null);
+		return navigator.permissions.query({ name: "geolocation" }).then(
+			(result) => result.state,
+			() => null,
+		);
+	} catch {
+		return Promise.resolve(null);
+	}
+}
+
+// A browser that never answers must not keep the location prompt hidden
+const PERMISSION_WAIT_MS = 1000;
+
+/**
+ * Whether this visit can expect a location without asking for one: a saved
+ * ZIP, or a browser that allowed location last time. Browser only.
+ */
+export function hasSavedLocation(): boolean {
+	if (hasSavedZipLocation()) return true;
+	try {
+		return window.localStorage.getItem(BROWSER_STORAGE_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
 function saveZipLocation(zip: string, coordinates: Coordinates) {
 	try {
 		window.localStorage.setItem(
@@ -64,6 +114,10 @@ interface GeolocationState {
 	error: string | null;
 	isLoading: boolean;
 	permissionState: "prompt" | "granted" | "denied" | "unavailable";
+	/** The browser has said whether location can be asked for. */
+	permissionChecked: boolean;
+	/** Reading a location the browser already allowed, without being asked to. */
+	autoLocating: boolean;
 	source: LocationSource;
 	zipCode: string | null;
 }
@@ -74,6 +128,8 @@ export function useGeolocation() {
 		error: null,
 		isLoading: false,
 		permissionState: USE_TEST_COORDS ? "granted" : "prompt",
+		permissionChecked: USE_TEST_COORDS,
+		autoLocating: false,
 		source: USE_TEST_COORDS ? "browser" : null,
 		zipCode: null,
 	});
@@ -97,6 +153,11 @@ export function useGeolocation() {
 					position.coords.latitude,
 					position.coords.longitude,
 				);
+				// Some browsers allow once and ask again next time, so expect a
+				// location on the next visit only if the browser says it will give one
+				queryLocationPermission().then((permission) =>
+					rememberBrowserLocation(permission === "granted"),
+				);
 				setState({
 					coordinates: {
 						lat: position.coords.latitude,
@@ -105,6 +166,8 @@ export function useGeolocation() {
 					error: null,
 					isLoading: false,
 					permissionState: "granted",
+					permissionChecked: true,
+					autoLocating: false,
 					source: "browser",
 					zipCode: null,
 				});
@@ -118,6 +181,7 @@ export function useGeolocation() {
 					case 1: // PERMISSION_DENIED
 						errorMessage = "Location permission denied";
 						permissionState = "denied";
+						rememberBrowserLocation(false);
 						break;
 					case 2: // POSITION_UNAVAILABLE
 						errorMessage = "Location unavailable - try again";
@@ -131,8 +195,10 @@ export function useGeolocation() {
 
 				setState((prev) => ({
 					...prev,
-					error: errorMessage,
+					// A read nobody asked for fails quietly: the prompt just shows
+					error: prev.autoLocating ? null : errorMessage,
 					isLoading: false,
+					autoLocating: false,
 					permissionState,
 				}));
 			},
@@ -165,27 +231,43 @@ export function useGeolocation() {
 	// Check if permission was previously granted on mount
 	useEffect(() => {
 		if (typeof window === "undefined" || !navigator.geolocation) {
-			setState((prev) => ({ ...prev, permissionState: "unavailable" }));
+			rememberBrowserLocation(false);
+			setState((prev) => ({
+				...prev,
+				permissionState: "unavailable",
+				permissionChecked: true,
+			}));
 			return;
 		}
 
 		// Only use Permissions API if available (not Safari)
-		if (navigator.permissions?.query) {
-			navigator.permissions
-				.query({ name: "geolocation" })
-				.then((result) => {
-					console.log("[Geo] Initial permission:", result.state);
-					if (result.state === "granted") {
-						// Auto-fetch if already granted
-						requestPosition();
-					} else if (result.state === "denied") {
-						setState((prev) => ({ ...prev, permissionState: "denied" }));
-					}
-				})
-				.catch(() => {
-					// Safari - permissions API not supported, that's OK
-				});
+		if (!navigator.permissions?.query) {
+			rememberBrowserLocation(false);
+			setState((prev) => ({ ...prev, permissionChecked: true }));
+			return;
 		}
+
+		const giveUp = setTimeout(() => {
+			setState((prev) => ({ ...prev, permissionChecked: true }));
+		}, PERMISSION_WAIT_MS);
+
+		queryLocationPermission().then((permission) => {
+			clearTimeout(giveUp);
+			console.log("[Geo] Initial permission:", permission);
+			const granted = permission === "granted";
+			rememberBrowserLocation(granted);
+			setState((prev) => ({
+				...prev,
+				permissionState:
+					permission === "denied" ? "denied" : prev.permissionState,
+				permissionChecked: true,
+				autoLocating: granted,
+			}));
+			// Auto-fetch if already granted
+			if (granted) requestPosition();
+		});
+
+		return () => clearTimeout(giveUp);
 	}, [requestPosition]);
 
 	const clearLocation = useCallback(() => {

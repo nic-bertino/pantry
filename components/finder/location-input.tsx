@@ -41,8 +41,32 @@ interface LocationInputProps {
 	onClearLocation: () => void;
 }
 
+/**
+ * Check a typed ZIP and find its coordinates, or say which message to show.
+ * Shared by the popover here and the first-visit prompt.
+ */
+export function lookUpZip(
+	input: string,
+):
+	| { zip: string; coordinates: Coordinates }
+	| { error: "invalidZip" | "zipNotFound" } {
+	const zip = input.trim();
+	if (!isValidZipFormat(zip)) return { error: "invalidZip" };
+
+	const coordinates = getCoordinatesForZip(zip);
+	if (!coordinates) {
+		// Only county-prefix ZIPs can be gaps in our data; don't record
+		// exact ZIPs from elsewhere
+		trackClarityEvent("zip_not_found", {
+			zip_not_found: hasCountyZipPrefix(zip) ? zip : "outside_area",
+		});
+		return { error: "zipNotFound" };
+	}
+	return { zip, coordinates };
+}
+
 /** Map English error strings from the hook to translation keys */
-function errorToTranslationKey(
+export function errorToTranslationKey(
 	error: string,
 ): "locationDenied" | "locationUnavailable" | "locationTimedOut" | "geoError" {
 	if (error.includes("denied")) return "locationDenied";
@@ -120,26 +144,14 @@ export function LocationInput({
 	};
 
 	const handleZipSubmit = () => {
-		const cleaned = zipInput.trim();
-
-		if (!isValidZipFormat(cleaned)) {
-			setZipError(t("invalidZip"));
-			return;
-		}
-
-		const coords = getCoordinatesForZip(cleaned);
-		if (!coords) {
-			setZipError(t("zipNotFound"));
-			// Only county-prefix ZIPs can be gaps in our data; don't record
-			// exact ZIPs from elsewhere
-			trackClarityEvent("zip_not_found", {
-				zip_not_found: hasCountyZipPrefix(cleaned) ? cleaned : "outside_area",
-			});
+		const result = lookUpZip(zipInput);
+		if ("error" in result) {
+			setZipError(t(result.error));
 			return;
 		}
 
 		setZipError(null);
-		onSetZipLocation(cleaned, coords);
+		onSetZipLocation(result.zip, result.coordinates);
 		setFeedback("success");
 	};
 
