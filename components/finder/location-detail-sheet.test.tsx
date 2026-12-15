@@ -79,14 +79,15 @@ describe("LocationDetailSheet", () => {
 	});
 
 	it("keeps one decimal under a mile, and says Directions when there is no distance", () => {
-		expect(openSheet({ distance: 0.42 }).getByRole("link")).toHaveTextContent(/^milesAway 0\.4$/);
+		const [nearby] = openSheet({ distance: 0.42 }).getAllByRole("link");
+		expect(nearby).toHaveTextContent(/^milesAway 0\.4$/);
 		cleanup();
-		const directions = openSheet().getByRole("link");
+		const [directions] = openSheet().getAllByRole("link");
 		expect(directions).toHaveTextContent(/^directions$/);
 		expect(directions).toHaveAccessibleName("directions");
 	});
 
-	it("spells out the address, phone and website as plain text under Details", () => {
+	it("spells out the address, phone and website under Details, each linked like its action", () => {
 		const sheet = openSheet({
 			phone: "760-707-6681",
 			website: "https://www.example.org/food/",
@@ -98,9 +99,22 @@ describe("LocationDetailSheet", () => {
 		);
 		expect(details.getByText("phone").nextElementSibling).toHaveTextContent("760-707-6681");
 		expect(details.getByText("website").nextElementSibling).toHaveTextContent("example.org/food");
-		// Facts to read; the actions above are the only controls
-		expect(details.queryAllByRole("link")).toHaveLength(0);
-		expect(sheet.getAllByRole("link")).toHaveLength(3);
+
+		const hrefs = (links: HTMLElement[]) => links.map((link) => link.getAttribute("href"));
+		const actions = sheet.getAllByRole("link").slice(0, 3);
+		expect(hrefs(details.getAllByRole("link"))).toEqual(hrefs(actions));
+	});
+
+	it("dials an extension after a pause instead of running it into the number", () => {
+		const phoneHref = (phone: string) => {
+			const href = openSheet({ phone }).getByRole("link", { name: phone }).getAttribute("href");
+			cleanup();
+			return href;
+		};
+		expect(phoneHref("760-757-2121 2200")).toBe("tel:7607572121,2200");
+		expect(phoneHref("619-226-7625 2")).toBe("tel:6192267625,2");
+		// Spaces inside the number are not an extension
+		expect(phoneHref("(760) 757 2121")).toBe("tel:7607572121");
 	});
 
 	it("lists only the details the place has", () => {

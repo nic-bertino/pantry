@@ -28,6 +28,10 @@ import { SessionStatus } from "./session-status";
 /** Equal-width action, an icon over one short label, so three fit across a phone */
 const ACTION_CLASS = "h-14 min-w-0 flex-1 shrink flex-col gap-0.5 px-1";
 
+/** A fact that can be acted on: reads as text, with room around it for a thumb */
+const FACT_LINK_CLASS =
+	"py-1 underline underline-offset-2 transition-colors hover:text-brand-green";
+
 /** Whole miles are enough to weigh a trip; under a mile, keep one decimal */
 function roundedMiles(distance: number): string {
 	return distance < 1 ? distance.toFixed(1) : String(Math.round(distance));
@@ -36,6 +40,18 @@ function roundedMiles(distance: number): string {
 /** A web address as people say it: no scheme, no www, no trailing slash */
 function displayUrl(url: string): string {
 	return url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+}
+
+/**
+ * A number to dial. Some places list an extension after the number
+ * ("619-226-7625 2"); a comma makes the phone pause, then dial it.
+ */
+function telUrl(phone: string): string {
+	const digits = (text: string) => text.replace(/[^0-9+]/g, "");
+	const extension = phone.match(/^(.*\d{3}\D?\d{4})\s+(\d+)$/);
+	return extension
+		? `tel:${digits(extension[1])},${extension[2]}`
+		: `tel:${digits(phone)}`;
 }
 
 function useIsMobile(breakpoint = 640) {
@@ -99,9 +115,7 @@ export function LocationDetailSheet({
 		location.distance !== undefined
 			? t("milesAway", { miles: roundedMiles(location.distance) })
 			: null;
-	const phoneUrl = location.phone
-		? `tel:${location.phone.replace(/[^0-9+]/g, "")}`
-		: null;
+	const phoneUrl = location.phone ? telUrl(location.phone) : null;
 
 	const detailBody = (
 		<div className="space-y-5">
@@ -187,23 +201,43 @@ export function LocationDetailSheet({
 				</section>
 			)}
 
-			{/* Details: the plain facts, to read, copy or say aloud */}
+			{/* Details: the facts in full. People reach for these, so each one is a link too */}
 			<section>
 				<h3 className="mb-1.5 font-semibold text-foreground">{t("details")}</h3>
-				<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
+				<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-muted-foreground">
 					<dt>{t("address")}</dt>
-					<dd className="text-foreground">{fullAddress}</dd>
-					{location.phone && (
+					<dd className="text-foreground">
+						<a
+							href={mapsUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className={FACT_LINK_CLASS}
+						>
+							{fullAddress}
+						</a>
+					</dd>
+					{phoneUrl && (
 						<>
 							<dt>{t("phone")}</dt>
-							<dd className="text-foreground tabular-nums">{location.phone}</dd>
+							<dd className="text-foreground tabular-nums">
+								<a href={phoneUrl} className={FACT_LINK_CLASS}>
+									{location.phone}
+								</a>
+							</dd>
 						</>
 					)}
 					{location.website && (
 						<>
 							<dt>{t("website")}</dt>
 							<dd className="break-words text-foreground [overflow-wrap:anywhere]">
-								{displayUrl(location.website)}
+								<a
+									href={location.website}
+									target="_blank"
+									rel="noopener noreferrer"
+									className={FACT_LINK_CLASS}
+								>
+									{displayUrl(location.website)}
+								</a>
 							</dd>
 						</>
 					)}
