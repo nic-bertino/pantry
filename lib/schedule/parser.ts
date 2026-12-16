@@ -32,6 +32,10 @@ function parseTime(timeStr: string): { hour: number; minute: number } | null {
 	return { hour, minute };
 }
 
+function minutesOf({ hour, minute }: TimeRange["open"]): number {
+	return hour * 60 + minute;
+}
+
 /**
  * Parse a time range string like "9:00 - 12:00" or "9:00 AM - 2:00 PM"
  */
@@ -56,10 +60,15 @@ export function parseTimeRange(rangeStr: string): TimeRange | null {
 		openStr = `${openStr} ${closePeriod}`;
 	}
 
-	const open = parseTime(openStr);
+	let open = parseTime(openStr);
 	const close = parseTime(closeStr);
 
 	if (!open || !close) return null;
+
+	// "10:30 - 12:00 PM" starts in the morning
+	if (openStr !== parts[0].trim() && open.hour >= 12 && minutesOf(open) >= minutesOf(close)) {
+		open = { ...open, hour: open.hour - 12 };
+	}
 
 	return { open, close };
 }
@@ -121,6 +130,29 @@ function parseOrdinal(ordinal: string): number | null {
 	return num >= 1 && num <= 5 ? num : null;
 }
 
+/** How long to list a place that gives only a start time. Most monthly ones last an hour. */
+const OPEN_ENDED_HOURS = 1;
+
+/**
+ * Find the hours in schedule text. "at 1:00 PM while supplies last" gives only a
+ * start, so the range is marked open-ended and its close must not be shown.
+ */
+export function parseTimes(text: string): TimeRange | null {
+	const range = text.match(
+		/(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)\s*[-–—]\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)/i,
+	);
+	if (range) return parseTimeRange(`${range[1]} - ${range[2]}`);
+
+	const start = text.match(/\b(?:at|from)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.))/i);
+	const open = start && parseTime(start[1]);
+	if (!open) return null;
+	return {
+		open,
+		close: { hour: open.hour + OPEN_ENDED_HOURS, minute: open.minute },
+		openEnded: true,
+	};
+}
+
 /**
  * Parse special schedule patterns like "1st and 3rd Wednesday of the month from 12:00 - 2:00 p.m."
  */
@@ -148,30 +180,8 @@ export function parseSpecialPattern(text: string): SpecialPattern | null {
 	const weekday = DAY_NAME_TO_NUMBER[dayName];
 	if (weekday === undefined) return null;
 
-	// Extract time range from the text
-	const timePattern =
-		/(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)\s*[-–—]\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?)/i;
-	const timeMatch = text.match(timePattern);
-
-	let timeRange: TimeRange;
-	if (timeMatch) {
-		const parsed = parseTimeRange(`${timeMatch[1]} - ${timeMatch[2]}`);
-		if (parsed) {
-			timeRange = parsed;
-		} else {
-			// Default time range if parsing fails
-			timeRange = {
-				open: { hour: 9, minute: 0 },
-				close: { hour: 12, minute: 0 },
-			};
-		}
-	} else {
-		// Default time range if not found
-		timeRange = {
-			open: { hour: 9, minute: 0 },
-			close: { hour: 12, minute: 0 },
-		};
-	}
+	const timeRange = parseTimes(text);
+	if (!timeRange) return null;
 
 	return { weekday, occurrences, timeRange };
 }

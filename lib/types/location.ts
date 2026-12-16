@@ -12,6 +12,8 @@ export interface BilingualText {
 export interface TimeRange {
 	open: { hour: number; minute: number };
 	close: { hour: number; minute: number };
+	/** Only a start time is known, as in "1 PM while supplies last"; `close` is a guess */
+	openEnded?: boolean;
 }
 
 /**
@@ -44,10 +46,31 @@ export interface SpecialPattern {
 /**
  * Union type for all schedule patterns
  */
-export type SchedulePattern =
+export type SchedulePattern = (
 	| { type: "weekly"; schedule: WeeklySchedule }
 	| { type: "special"; pattern: SpecialPattern }
-	| { type: "unknown"; rawText: string };
+	| { type: "unknown"; rawText: string }
+) & {
+	/** Read from the closure note when the data loads, never published with it */
+	changes?: ScheduleChanges;
+};
+
+/** A date in a closure note, which rarely gives the year. Month is 1-12. */
+export interface CalendarDay {
+	month: number;
+	day: number;
+	year?: number;
+}
+
+/** Dates that break a place's usual schedule */
+export interface ScheduleChanges {
+	/** `to` is null when no end is given ("from 5/19/26 to TBD") */
+	closed: { from: CalendarDay; to: CalendarDay | null }[];
+	/** `hours` is null when the note gives only the date */
+	open: { date: CalendarDay; hours: TimeRange | null }[];
+	/** Open, but the place asks people to call for the hours */
+	uncertain: CalendarDay[];
+}
 
 /**
  * Service type tags
@@ -93,6 +116,10 @@ export interface Session {
 	opensAt: Date;
 	closesAt: Date;
 	dayOffset: number; // Calendar days from today in the location's timezone
+	/** The closing time is a guess, so never show it */
+	openEnded?: boolean;
+	/** A closure note moved this session here, or says to call for its hours */
+	change?: "moved" | "uncertain";
 }
 
 /**

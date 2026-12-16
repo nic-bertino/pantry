@@ -3,11 +3,10 @@ import type {
 	DayOfWeek,
 	SchedulePattern,
 	Session,
-	SpecialPattern,
 	TimeRange,
-	WeeklySchedule,
 } from "@/lib/types/location";
 import { DAY_NAMES } from "@/lib/types/location";
+import { changeOnDate, type DayChange, usualHours } from "./closures";
 
 /**
  * Time components in a specific timezone
@@ -74,33 +73,6 @@ function getTimeInTimezone(date: Date, timezone: string): LocalTimeComponents {
 }
 
 /**
- * Create a Date object representing a specific local time in a timezone.
- * Returns a Date that, when displayed in the given timezone, shows the specified time.
- */
-function createDateInTimezone(
-	year: number,
-	month: number,
-	day: number,
-	hour: number,
-	minute: number,
-	timezone: string,
-): Date {
-	// Create an initial guess date in local time
-	const localGuess = new Date(year, month, day, hour, minute, 0, 0);
-
-	// Get what time it would be in the target timezone at this UTC instant
-	const targetTime = getTimeInTimezone(localGuess, timezone);
-
-	// Calculate the difference between what we want and what we got
-	const wantedMinutes = hour * 60 + minute;
-	const gotMinutes = targetTime.hour * 60 + targetTime.minute;
-	const diffMinutes = wantedMinutes - gotMinutes;
-
-	// Adjust by the difference
-	return new Date(localGuess.getTime() + diffMinutes * 60 * 1000);
-}
-
-/**
  * Get the nth occurrence of a weekday in a given month
  * e.g., getNthWeekdayOfMonth(2024, 0, 3, 1) = 1st Wednesday of January 2024
  */
@@ -129,230 +101,8 @@ export function getNthWeekdayOfMonth(
 	return result;
 }
 
-/**
- * Check if a time is within a time range
- */
-function isTimeInRange(
-	hour: number,
-	minute: number,
-	range: TimeRange,
-): boolean {
-	const currentMinutes = hour * 60 + minute;
-	const openMinutes = range.open.hour * 60 + range.open.minute;
-	const closeMinutes = range.close.hour * 60 + range.close.minute;
-
-	return currentMinutes >= openMinutes && currentMinutes < closeMinutes;
-}
-
-/**
- * Calculate availability for a weekly schedule
- */
-function calculateWeeklyAvailability(
-	schedule: WeeklySchedule,
-	now: Date,
-	timezone: string,
-): AvailabilityStatus {
-	const localTime = getTimeInTimezone(now, timezone);
-	const dayName = DAY_NAMES[localTime.dayOfWeek];
-	const todaySchedule = schedule[dayName];
-
-	// Check if open right now
-	if (
-		todaySchedule &&
-		isTimeInRange(localTime.hour, localTime.minute, todaySchedule)
-	) {
-		const closesAt = createDateInTimezone(
-			localTime.year,
-			localTime.month,
-			localTime.dayOfMonth,
-			todaySchedule.close.hour,
-			todaySchedule.close.minute,
-			timezone,
-		);
-		return { status: "open", closesAt };
-	}
-
-	// Check if opening soon today (within 30 minutes)
-	if (todaySchedule) {
-		const openMinutes =
-			todaySchedule.open.hour * 60 + todaySchedule.open.minute;
-		const currentMinutes = localTime.hour * 60 + localTime.minute;
-		const minutesUntilOpen = openMinutes - currentMinutes;
-
-		if (minutesUntilOpen > 0 && minutesUntilOpen <= 30) {
-			const opensAt = createDateInTimezone(
-				localTime.year,
-				localTime.month,
-				localTime.dayOfMonth,
-				todaySchedule.open.hour,
-				todaySchedule.open.minute,
-				timezone,
-			);
-			return {
-				status: "opening-soon",
-				opensAt,
-				minutesUntil: minutesUntilOpen,
-			};
-		}
-	}
-
-	// Find next opening time
-	const opensAt = findNextWeeklyOpening(schedule, now, timezone);
-	return { status: "closed", opensAt };
-}
-
-/**
- * Find the next opening time for a weekly schedule.
- * Looks a full week ahead so once-a-week locations resolve to next week's
- * session after today's has passed.
- */
-function findNextWeeklyOpening(
-	schedule: WeeklySchedule,
-	now: Date,
-	timezone: string,
-): Date | null {
-	for (let offset = 0; offset <= 7; offset++) {
-		const session = getNextSession(
-			{ type: "weekly", schedule },
-			now,
-			timezone,
-			{ fromDay: offset, toDay: offset },
-		);
-		if (session && session.opensAt > now) return session.opensAt;
-	}
-	return null;
-}
-
-/**
- * Calculate availability for a special schedule pattern
- */
-function calculateSpecialAvailability(
-	pattern: SpecialPattern,
-	now: Date,
-	timezone: string,
-): AvailabilityStatus {
-	const localTime = getTimeInTimezone(now, timezone);
-
-	// Check if today is one of the special days and we're in the time range
-	for (const nth of pattern.occurrences) {
-		const specialDate = getNthWeekdayOfMonth(
-			localTime.year,
-			localTime.month,
-			pattern.weekday,
-			nth,
-		);
-		if (specialDate && specialDate.getDate() === localTime.dayOfMonth) {
-			if (isTimeInRange(localTime.hour, localTime.minute, pattern.timeRange)) {
-				const closesAt = createDateInTimezone(
-					localTime.year,
-					localTime.month,
-					localTime.dayOfMonth,
-					pattern.timeRange.close.hour,
-					pattern.timeRange.close.minute,
-					timezone,
-				);
-				return { status: "open", closesAt };
-			}
-
-			// Check if opening soon
-			const openMinutes =
-				pattern.timeRange.open.hour * 60 + pattern.timeRange.open.minute;
-			const currentMinutes = localTime.hour * 60 + localTime.minute;
-			const minutesUntilOpen = openMinutes - currentMinutes;
-
-			if (minutesUntilOpen > 0 && minutesUntilOpen <= 30) {
-				const opensAt = createDateInTimezone(
-					localTime.year,
-					localTime.month,
-					localTime.dayOfMonth,
-					pattern.timeRange.open.hour,
-					pattern.timeRange.open.minute,
-					timezone,
-				);
-				return {
-					status: "opening-soon",
-					opensAt,
-					minutesUntil: minutesUntilOpen,
-				};
-			}
-		}
-	}
-
-	// Find next special date
-	const opensAt = findNextSpecialOpening(pattern, now, timezone);
-	return { status: "closed", opensAt };
-}
-
-/**
- * Find the next opening time for a special schedule pattern
- */
-function findNextSpecialOpening(
-	pattern: SpecialPattern,
-	now: Date,
-	timezone: string,
-): Date | null {
-	const localTime = getTimeInTimezone(now, timezone);
-	const { year, month, dayOfMonth } = localTime;
-
-	// Check this month and next month
-	for (let monthOffset = 0; monthOffset < 2; monthOffset++) {
-		const checkMonth = (month + monthOffset) % 12;
-		const checkYear = month + monthOffset > 11 ? year + 1 : year;
-
-		for (const nth of pattern.occurrences) {
-			const specialDate = getNthWeekdayOfMonth(
-				checkYear,
-				checkMonth,
-				pattern.weekday,
-				nth,
-			);
-			if (!specialDate) continue;
-
-			const specialDay = specialDate.getDate();
-			const specialMonth = specialDate.getMonth();
-			const specialYear = specialDate.getFullYear();
-
-			// Check if this date is in the future
-			if (
-				specialYear > year ||
-				(specialYear === year && specialMonth > month) ||
-				(specialYear === year && specialMonth === month && specialDay > dayOfMonth)
-			) {
-				return createDateInTimezone(
-					specialYear,
-					specialMonth,
-					specialDay,
-					pattern.timeRange.open.hour,
-					pattern.timeRange.open.minute,
-					timezone,
-				);
-			}
-
-			// If today, check if opening time hasn't passed
-			if (
-				specialYear === year &&
-				specialMonth === month &&
-				specialDay === dayOfMonth
-			) {
-				const openMinutes =
-					pattern.timeRange.open.hour * 60 + pattern.timeRange.open.minute;
-				const currentMinutes = localTime.hour * 60 + localTime.minute;
-				if (openMinutes > currentMinutes) {
-					return createDateInTimezone(
-						specialYear,
-						specialMonth,
-						specialDay,
-						pattern.timeRange.open.hour,
-						pattern.timeRange.open.minute,
-						timezone,
-					);
-				}
-			}
-		}
-	}
-
-	return null;
-}
+/** How far ahead to look for the next opening; monthly places can be weeks away */
+const NEXT_OPENING_DAYS = 62;
 
 /**
  * Calculate current availability status for a location
@@ -362,14 +112,20 @@ export function calculateAvailability(
 	now: Date = new Date(),
 	timezone = "America/Los_Angeles",
 ): AvailabilityStatus {
-	switch (schedule.type) {
-		case "weekly":
-			return calculateWeeklyAvailability(schedule.schedule, now, timezone);
-		case "special":
-			return calculateSpecialAvailability(schedule.pattern, now, timezone);
-		case "unknown":
-			return { status: "unknown" };
-	}
+	if (schedule.type === "unknown") return { status: "unknown" };
+
+	const session = getNextSession(schedule, now, timezone, {
+		fromDay: 0,
+		toDay: NEXT_OPENING_DAYS,
+	});
+	if (!session) return { status: "closed", opensAt: null };
+	if (session.opensAt <= now) return { status: "open", closesAt: session.closesAt };
+
+	const { opensAt, dayOffset } = session;
+	const minutesUntil = Math.ceil((opensAt.getTime() - now.getTime()) / 60_000);
+	return dayOffset === 0 && minutesUntil <= 30
+		? { status: "opening-soon", opensAt, minutesUntil }
+		: { status: "closed", opensAt };
 }
 
 /**
@@ -380,33 +136,8 @@ export function isOpenOnDay(
 	date: Date,
 	timezone = "America/Los_Angeles",
 ): boolean {
-	const localTime = getTimeInTimezone(date, timezone);
-	const dayOfWeek = localTime.dayOfWeek;
-
-	switch (schedule.type) {
-		case "weekly": {
-			const dayName = DAY_NAMES[dayOfWeek];
-			return schedule.schedule[dayName] !== null;
-		}
-		case "special": {
-			if (schedule.pattern.weekday !== dayOfWeek) return false;
-
-			for (const nth of schedule.pattern.occurrences) {
-				const specialDate = getNthWeekdayOfMonth(
-					localTime.year,
-					localTime.month,
-					schedule.pattern.weekday,
-					nth,
-				);
-				if (specialDate && specialDate.getDate() === localTime.dayOfMonth) {
-					return true;
-				}
-			}
-			return false;
-		}
-		case "unknown":
-			return false;
-	}
+	const { year, month, dayOfMonth, dayOfWeek } = getTimeInTimezone(date, timezone);
+	return hoursOnDate(schedule, year, month, dayOfMonth, dayOfWeek) !== null;
 }
 
 /**
@@ -499,9 +230,9 @@ function dateAtLocalTime(
 }
 
 /**
- * Hours on a specific calendar date, or null when closed that day
+ * Hours the usual schedule gives a date, or null when it is closed that day
  */
-function hoursOnDate(
+function usualHoursOnDate(
 	schedule: SchedulePattern,
 	year: number,
 	month: number,
@@ -527,6 +258,61 @@ function hoursOnDate(
 }
 
 /**
+ * Hours on a specific calendar date (month is 0-11) once the closure note is
+ * taken into account, or null when closed that day
+ */
+function hoursOnDate(
+	schedule: SchedulePattern,
+	year: number,
+	month: number,
+	day: number,
+	dayOfWeek: DayOfWeek,
+): { range: TimeRange; change?: Session["change"] } | null {
+	const usual = usualHoursOnDate(schedule, year, month, day, dayOfWeek);
+	const change = changeOnDate(schedule, year, month + 1, day);
+
+	if (change?.kind === "closed") return null;
+	if (change?.kind === "uncertain") return usual && { range: usual, change: "uncertain" };
+	if (change?.kind === "open") {
+		const range = change.hours ?? usual ?? usualHours(schedule);
+		if (!range) return null;
+		return range === usual ? { range } : { range, change: "moved" };
+	}
+	return usual && { range: usual };
+}
+
+/**
+ * What the closure note says about today at this place, or null when it says nothing
+ */
+export function changeToday(
+	schedule: SchedulePattern,
+	now: Date,
+	timezone: string,
+): DayChange | null {
+	const { year, month, dayOfMonth } = getTimeInTimezone(now, timezone);
+	return changeOnDate(schedule, year, month + 1, dayOfMonth);
+}
+
+/** How far ahead a closure note is still worth showing */
+const NOTE_DAYS = 180;
+
+/** Whether a closure note is about today or later. One with no dates we can read always is. */
+export function isNoteCurrent(schedule: SchedulePattern, now: Date, timezone: string): boolean {
+	const { changes } = schedule;
+	if (!changes) return false;
+	if (!changes.closed.length && !changes.open.length && !changes.uncertain.length) return true;
+
+	const today = getTimeInTimezone(now, timezone);
+	for (let offset = 0; offset <= NOTE_DAYS; offset++) {
+		const date = new Date(Date.UTC(today.year, today.month, today.dayOfMonth + offset));
+		if (changeOnDate(schedule, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * Find the first session that hasn't ended yet, searching calendar days
  * `fromDay` through `toDay` (inclusive) relative to today in `timezone`.
  */
@@ -547,14 +333,15 @@ export function getNextSession(
 		const year = date.getUTCFullYear();
 		const month = date.getUTCMonth();
 		const day = date.getUTCDate();
-		const range = hoursOnDate(
+		const hours = hoursOnDate(
 			schedule,
 			year,
 			month,
 			day,
 			date.getUTCDay() as DayOfWeek,
 		);
-		if (!range) continue;
+		if (!hours) continue;
+		const { range, change } = hours;
 
 		const opensAt = dateAtLocalTime(
 			year,
@@ -574,7 +361,13 @@ export function getNextSession(
 		);
 		if (closesAt <= now) continue;
 
-		return { opensAt, closesAt, dayOffset: offset };
+		return {
+			opensAt,
+			closesAt,
+			dayOffset: offset,
+			...(range.openEnded && { openEnded: true }),
+			...(change && { change }),
+		};
 	}
 
 	return null;

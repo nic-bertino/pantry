@@ -189,11 +189,27 @@ describe("parseSpecialPattern", () => {
 		});
 	});
 
-	it("defaults time range when no time found", () => {
-		const result = parseSpecialPattern("1st Wednesday of the month");
-		expect(result).not.toBeNull();
-		expect(result!.timeRange).toEqual({
-			open: { hour: 9, minute: 0 },
+	it("makes up no hours when the text gives none", () => {
+		expect(parseSpecialPattern("1st Wednesday of the month")).toBeNull();
+		expect(parseSchedule("1st Wednesday of the month", {}).type).toBe("unknown");
+	});
+
+	it("marks hours with only a start as open-ended", () => {
+		const start = (text: string) => parseSpecialPattern(text)?.timeRange;
+		expect(start("2nd and 4th Tuesday of the month at 1:00 PM while supplies last")).toMatchObject({
+			open: { hour: 13, minute: 0 },
+			openEnded: true,
+		});
+		expect(start("1st Wednesday of the month at 7:30 AM")).toMatchObject({
+			open: { hour: 7, minute: 30 },
+			openEnded: true,
+		});
+		expect(start("3rd Thursday of the month from 2:00 - 4:00 PM")).not.toHaveProperty("openEnded");
+	});
+
+	it("starts in the morning when the close is noon", () => {
+		expect(parseTimeRange("10:30 - 12:00 PM")).toEqual({
+			open: { hour: 10, minute: 30 },
 			close: { hour: 12, minute: 0 },
 		});
 	});

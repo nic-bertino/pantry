@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { withSourceText } from "@/lib/schedule/closures";
 import type { DisplayLocation } from "@/lib/types/location";
 import { LocationDetailSheet } from "./location-detail-sheet";
 
@@ -148,5 +149,40 @@ describe("LocationDetailSheet", () => {
 
 	it("leaves the section out when the place has no note", () => {
 		expect(openSheet().queryByRole("heading", { name: "goodToKnow" })).toBeNull();
+	});
+
+	describe("closure note", () => {
+		const hours = { open: { hour: 9, minute: 0 }, close: { hour: 12, minute: 0 } };
+		const monday = (en: string) =>
+			withSourceText({
+				...location,
+				schedule: {
+					type: "weekly",
+					schedule: {
+						monday: hours,
+						tuesday: null,
+						wednesday: null,
+						thursday: null,
+						friday: null,
+						saturday: null,
+						sunday: null,
+					},
+				},
+				rawScheduleText: { en: "Mon: 9:00 AM - 12:00 PM", es: "" },
+				closures: { en, es: en },
+			});
+
+		it("is shown, and a day it closes is neither open nor marked Today", () => {
+			const sheet = openSheet(monday("Closed on 12/14"));
+			expect(sheet.getByText("Closed on 12/14")).toBeInTheDocument();
+			expect(sheet.queryByText(/^openUntil/)).not.toBeInTheDocument();
+			expect(sheet.queryByText("today")).not.toBeInTheDocument();
+		});
+
+		it("is dropped once its dates have passed", () => {
+			const sheet = openSheet(monday("Closed on 12/7"));
+			expect(sheet.queryByText("Closed on 12/7")).not.toBeInTheDocument();
+			expect(sheet.getByText("today")).toBeInTheDocument();
+		});
 	});
 });

@@ -64,6 +64,9 @@ export const LocationCard = memo(function LocationCard({
 							` · ${t("milesAway", { miles: location.distance.toFixed(1) })}`}
 					</span>
 				</p>
+				{location.session?.change && (
+					<p className="mt-2 text-xs font-medium text-caution-foreground">{t("scheduleChange")}</p>
+				)}
 				{eligibility && (
 					<p className="mt-2 flex">
 						<RequirementTag text={eligibility} />

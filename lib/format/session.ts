@@ -70,6 +70,9 @@ export function formatSessionHours(session: Session, timezone: string): string {
  *   day: "Open until 6 PM", "Opens in 25 min", "Opens 7 PM", "9 AM – 12 PM".
  * - `full` stands alone (detail view, suggestions) and names the day:
  *   "Opens tomorrow at 9 AM", "Opens Friday at 9 AM".
+ * A session whose hours we don't know never states them: an open-ended one
+ * says only when it starts, and one with uncertain hours says to call.
+ *
  * - `underOpenHeading` drops the redundant "Open" when the row already sits
  *   under an "Open now" heading: "Until 6 PM".
  */
@@ -89,7 +92,12 @@ export function describeSession(
 		underOpenHeading?: boolean;
 	},
 ): SessionLabel {
+	if (session.change === "uncertain") return { tone: "later", text: t("callForHours") };
+
+	const opens = timeVars(session.opensAt, timezone);
+
 	if (session.opensAt <= now) {
+		if (session.openEnded) return { tone: "later", text: t("startedAt", opens) };
 		return {
 			tone: "open",
 			text: t(underOpenHeading ? "openUntilShort" : "openUntil", timeVars(session.closesAt, timezone)),
@@ -103,12 +111,12 @@ export function describeSession(
 		return { tone: "soon", text: t("opensIn", { minutes: minutesUntil }) };
 	}
 
-	const opens = timeVars(session.opensAt, timezone);
-
 	if (mode === "compact") {
-		return session.dayOffset === 0
-			? { tone: "later", text: t("opensAt", opens) }
-			: { tone: "later", text: formatSessionHours(session, timezone) };
+		if (session.dayOffset === 0) return { tone: "later", text: t("opensAt", opens) };
+		return {
+			tone: "later",
+			text: session.openEnded ? t("fromTime", opens) : formatSessionHours(session, timezone),
+		};
 	}
 
 	if (session.dayOffset === 0) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { GlobeIcon, InfoIcon, MapPinIcon, PhoneIcon } from "lucide-react";
+import { CalendarClockIcon, GlobeIcon, InfoIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -20,7 +20,12 @@ import {
 import { parseHoursText } from "@/lib/format/hours";
 import { describeSession, type SessionLabel } from "@/lib/format/session";
 import { useTranslations } from "@/lib/i18n/use-translations";
-import { getNextSession, getTimeInTimezone } from "@/lib/schedule/calculator";
+import {
+	changeToday,
+	getNextSession,
+	getTimeInTimezone,
+	isNoteCurrent,
+} from "@/lib/schedule/calculator";
 import type { DisplayLocation } from "@/lib/types/location";
 import { cn } from "@/lib/utils";
 import { SessionStatus } from "./session-status";
@@ -91,7 +96,13 @@ export function LocationDetailSheet({
 	const eligibility = tBilingual(location.eligibility);
 	const scheduleText = tBilingual(location.rawScheduleText);
 	const hoursRows = parseHoursText(scheduleText, locale);
-	const today = getTimeInTimezone(now, location.timezone).dayOfWeek;
+	const closures = isNoteCurrent(location.schedule, now, location.timezone)
+		? tBilingual(location.closures)
+		: "";
+	// The usual hours don't apply on a day the closure note changes, so don't point at them
+	const today = changeToday(location.schedule, now, location.timezone)
+		? null
+		: getTimeInTimezone(now, location.timezone).dayOfWeek;
 
 	// The real next session, independent of which filter the list was showing
 	const session = getNextSession(location.schedule, now, location.timezone, {
@@ -151,6 +162,17 @@ export function LocationDetailSheet({
 				)}
 			</div>
 
+			{/* Dates that break the usual hours. First, because it can save the trip */}
+			{closures && (
+				<section className="flex gap-3 rounded-lg bg-caution/15 p-3 text-caution-foreground">
+					<CalendarClockIcon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+					<div>
+						<h3 className="font-semibold">{t("scheduleChange")}</h3>
+						<p className="mt-0.5">{closures}</p>
+					</div>
+				</section>
+			)}
+
 			{/* Eligibility */}
 			{eligibility && (
 				<section className="flex gap-3 rounded-lg bg-caution/15 p-3 text-caution-foreground">
@@ -169,7 +191,7 @@ export function LocationDetailSheet({
 					{hoursRows ? (
 						<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
 							{hoursRows.map((row) => {
-								const isToday = row.days.includes(today);
+								const isToday = today !== null && row.days.includes(today);
 								return (
 									<Fragment key={row.label}>
 										<dt className={cn(isToday && "font-medium text-foreground")}>

@@ -35,6 +35,23 @@ describe("describeSession", () => {
 		expect(label).toEqual({ tone: "open", text: "Open until 6 PM" });
 	});
 
+	it("never states hours it doesn't know", () => {
+		const started = { ...session(3, 16, 18, 0), openEnded: true };
+		expect(describeSession(started, now, TZ, { ...en, mode: "full" })).toEqual({
+			tone: "later",
+			text: "Started at 4 PM",
+		});
+		const later = { ...session(5, 13, 14, 2), openEnded: true };
+		expect(describeSession(later, now, TZ, { ...es, mode: "compact" }).text).toBe(
+			"Desde la 1 PM",
+		);
+		const uncertain = { ...session(3, 16, 18, 0), change: "uncertain" as const };
+		expect(describeSession(uncertain, now, TZ, { ...en, mode: "compact" })).toEqual({
+			tone: "later",
+			text: "Call for hours",
+		});
+	});
+
 	it("drops the redundant 'Open' under an Open now heading", () => {
 		const s = session(3, 16, 18, 0);
 		expect(

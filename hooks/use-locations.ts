@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect } from "react";
 import { type DistanceRing, isWithinRing } from "@/lib/geo/distance-ring";
 import { calculateAvailability, getNextSession } from "@/lib/schedule/calculator";
+import { withSourceText } from "@/lib/schedule/closures";
 import type {
 	DisplayLocation,
 	FoodLocation,
@@ -230,7 +231,7 @@ export function useLocations({
 		setIsLoading(true);
 		loadRegionData(region)
 			.then((data) => {
-				setRawLocations(data);
+				setRawLocations(data.map(withSourceText));
 				setIsLoading(false);
 			})
 			.catch((err) => {
