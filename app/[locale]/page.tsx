@@ -13,7 +13,7 @@ import {
 	groupForFilter,
 	scrollToGroup,
 } from "@/components/finder/day-jump-bar";
-import { FilterChips } from "@/components/finder/filter-chips";
+import { DistanceSelect } from "@/components/finder/distance-select";
 import { Footer } from "@/components/finder/footer";
 import { Header } from "@/components/finder/header";
 import { LocationInput } from "@/components/finder/location-input";
@@ -189,7 +189,7 @@ function FinderContent() {
 				) : coordinates || autoLocating ? (
 					// Also while reading a location the browser already allowed: the
 					// row shows that it is working, and is the height it will end at
-					<div className="container mx-auto flex max-w-3xl items-center gap-1 overflow-x-auto px-4 pt-3 scrollbar-hide">
+					<div className="container mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 pt-3">
 						<LocationInput
 							coordinates={coordinates}
 							source={locationSource}
@@ -201,8 +201,8 @@ function FinderContent() {
 							onSetZipLocation={setZipLocation}
 							onClearLocation={byVisitor(clearLocation)}
 						/>
-						{/* Distance chips self-hide when there's no distance data */}
-						<FilterChips
+						{/* Hides itself when there's no distance data */}
+						<DistanceSelect
 							locations={allLocations}
 							distanceFilter={distanceFilter}
 							onDistanceChange={setDistanceFilter}

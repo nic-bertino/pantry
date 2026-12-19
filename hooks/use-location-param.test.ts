@@ -68,6 +68,31 @@ describe("useLocationParam", () => {
 		await waitFor(() => expect(search()).toBe("?filter=today&loc=abc"));
 	});
 
+	it("goes from one place to another on one entry, so closing doesn't reopen the first", async () => {
+		const { result } = renderHook(() => useLocationParam());
+		const before = window.history.length;
+		act(() => result.current.open("abc"));
+		act(() => result.current.open("def"));
+		expect(result.current.id).toBe("def");
+		expect(search()).toBe("?filter=today&loc=def");
+		expect(window.history.length).toBe(before + 1);
+
+		act(() => result.current.close());
+		await waitFor(() => expect(search()).toBe("?filter=today"));
+		expect(result.current.id).toBeNull();
+	});
+
+	it("goes to another place from a shared link, and closing still stays in the app", () => {
+		window.history.replaceState(null, "", "/en?loc=abc");
+		const before = window.history.length;
+		const { result } = renderHook(() => useLocationParam());
+		act(() => result.current.open("def"));
+		act(() => result.current.close());
+		expect(result.current.id).toBeNull();
+		expect(search()).toBe("");
+		expect(window.history.length).toBe(before);
+	});
+
 	it("keeps the rest of the address, a #fragment included", () => {
 		window.history.replaceState(null, "", "/en?dist=5#main-content");
 		const { result } = renderHook(() => useLocationParam());

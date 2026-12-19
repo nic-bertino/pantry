@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const PARAM = "loc";
 
+/** Link to one place's details, from any page of the finder */
+export const locationHref = (id: string) =>
+	`?${new URLSearchParams({ [PARAM]: id })}`;
+
 const readParam = () =>
 	typeof window === "undefined"
 		? null
@@ -23,8 +27,9 @@ const isOurEntry = () => window.history.state?.[OURS] === true;
 /**
  * Which location's details are open, kept in the URL as `?loc=<id>`.
  *
- * Opening adds a history entry, so the phone's Back button closes the details
- * instead of leaving the app, and the URL can be shared as a link to one place.
+ * Opening adds one history entry, however many places are looked at before
+ * closing, so the phone's Back button closes the details instead of leaving
+ * the app. The URL can be shared as a link to one place.
  */
 export function useLocationParam() {
 	const [id, setId] = useState<string | null>(readParam);
@@ -41,8 +46,18 @@ export function useLocationParam() {
 	}, []);
 
 	const open = useCallback((next: string) => {
-		window.history.pushState({ [OURS]: true }, "", urlWith(next));
-		pushed.current = true;
+		if (readParam() === null) {
+			window.history.pushState({ [OURS]: true }, "", urlWith(next));
+			pushed.current = true;
+		} else {
+			// Going from one place to another stays on the same entry, so closing
+			// or Back returns to the list, not through every place looked at
+			window.history.replaceState(
+				pushed.current ? { [OURS]: true } : null,
+				"",
+				urlWith(next),
+			);
+		}
 		setId(next);
 	}, []);
 

@@ -1,5 +1,5 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { withSourceText } from "@/lib/schedule/closures";
 import type { DisplayLocation } from "@/lib/types/location";
 import { LocationDetailSheet } from "./location-detail-sheet";
@@ -33,13 +33,13 @@ const location: DisplayLocation = {
 	availability: { status: "unknown" },
 };
 
-function openSheet(overrides: Partial<DisplayLocation> = {}) {
+function openSheet(overrides: Partial<DisplayLocation> = {}, onOpenChange = vi.fn()) {
 	render(
 		<LocationDetailSheet
 			location={{ ...location, ...overrides }}
 			now={new Date("2026-12-14T18:00:00Z")}
 			open
-			onOpenChange={() => {}}
+			onOpenChange={onOpenChange}
 		/>,
 	);
 	return within(screen.getByRole("dialog"));
@@ -48,44 +48,48 @@ function openSheet(overrides: Partial<DisplayLocation> = {}) {
 describe("LocationDetailSheet", () => {
 	afterEach(cleanup);
 
-	beforeAll(() => {
-		// Desktop width, so the dialog (not the drawer) renders
-		window.matchMedia = vi.fn().mockReturnValue({
-			matches: false,
-			addEventListener: vi.fn(),
-			removeEventListener: vi.fn(),
-		});
-	});
-
-	it("puts the actions in one row of short labels, with whole miles in place of Directions", () => {
+	it("keeps Directions and Call together at the end, after everything there is to check", () => {
 		const sheet = openSheet({
 			distance: 46.24,
 			phone: "760-707-6681",
 			website: "https://www.example.org/food/",
 		});
-		const [directions, call, website] = sheet.getAllByRole("link");
+		const directions = sheet.getByRole("link", { name: "directions" });
+		const call = sheet.getByRole("link", { name: "call" });
 
-		expect(directions).toHaveTextContent(/^milesAway 46$/);
-		expect(directions).toHaveAccessibleName("directions, milesAway 46");
+		expect(directions).toHaveTextContent(/^directions$/);
 		expect(directions).toHaveAttribute(
 			"href",
 			`https://maps.google.com/?q=${encodeURIComponent("123 Main St, San Diego, CA 92101")}`,
 		);
 		expect(call).toHaveTextContent(/^call$/);
 		expect(call).toHaveAttribute("href", "tel:7607076681");
-		expect(website).toHaveTextContent(/^website$/);
-		expect(website).toHaveAttribute("href", "https://www.example.org/food/");
 		expect(call.parentElement).toBe(directions.parentElement);
-		expect(website.parentElement).toBe(directions.parentElement);
+		expect(sheet.getAllByRole("link").slice(-2)).toEqual([directions, call]);
 	});
 
-	it("keeps one decimal under a mile, and says Directions when there is no distance", () => {
-		const [nearby] = openSheet({ distance: 0.42 }).getAllByRole("link");
-		expect(nearby).toHaveTextContent(/^milesAway 0\.4$/);
+	it("offers only Directions when there is no phone number", () => {
+		const sheet = openSheet();
+		expect(sheet.getByRole("link", { name: "directions" })).toBeInTheDocument();
+		expect(sheet.queryByRole("link", { name: "call" })).toBeNull();
+	});
+
+	it("gives the same distance as the list, and none when there is none", () => {
+		expect(openSheet({ distance: 46.24 }).getByText("aboutMilesAway 46.2")).toBeInTheDocument();
 		cleanup();
-		const [directions] = openSheet().getAllByRole("link");
-		expect(directions).toHaveTextContent(/^directions$/);
-		expect(directions).toHaveAccessibleName("directions");
+		expect(openSheet().queryByText(/aboutMilesAway/)).toBeNull();
+	});
+
+	it("has a close button", () => {
+		const onOpenChange = vi.fn();
+		const sheet = openSheet({}, onOpenChange);
+		fireEvent.click(sheet.getByRole("button", { name: "close" }));
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+	});
+
+	it("says how visitors are served", () => {
+		const sheet = openSheet({ tags: ["Walk-up", "Drive-through"] });
+		expect(sheet.getByText("walkUp, driveThrough")).toBeInTheDocument();
 	});
 
 	it("spells out the address, phone and website under Details, each linked like its action", () => {
@@ -93,7 +97,7 @@ describe("LocationDetailSheet", () => {
 			phone: "760-707-6681",
 			website: "https://www.example.org/food/",
 		});
-		const details = within(sheet.getByRole("heading", { name: "details" }).parentElement as HTMLElement);
+		const details = within(sheet.getByRole("region", { name: "details" }));
 
 		expect(details.getByText("address").nextElementSibling).toHaveTextContent(
 			"123 Main St, San Diego, CA 92101",
@@ -102,8 +106,11 @@ describe("LocationDetailSheet", () => {
 		expect(details.getByText("website").nextElementSibling).toHaveTextContent("example.org/food");
 
 		const hrefs = (links: HTMLElement[]) => links.map((link) => link.getAttribute("href"));
-		const actions = sheet.getAllByRole("link").slice(0, 3);
-		expect(hrefs(details.getAllByRole("link"))).toEqual(hrefs(actions));
+		const actions = sheet.getAllByRole("link").slice(-2);
+		expect(hrefs(details.getAllByRole("link"))).toEqual([
+			...hrefs(actions),
+			"https://www.example.org/food/",
+		]);
 	});
 
 	it("dials an extension after a pause instead of running it into the number", () => {
@@ -120,7 +127,7 @@ describe("LocationDetailSheet", () => {
 
 	it("lists only the details the place has", () => {
 		const details = within(
-			openSheet().getByRole("heading", { name: "details" }).parentElement as HTMLElement,
+			openSheet().getByRole("region", { name: "details" }),
 		);
 		expect(details.getByText("address")).toBeInTheDocument();
 		expect(details.queryByText("phone")).toBeNull();
@@ -143,7 +150,7 @@ describe("LocationDetailSheet", () => {
 			sheet.getByRole("heading", { name: "hours" }).compareDocumentPosition(heading) & follows,
 		).toBeTruthy();
 		expect(
-			heading.compareDocumentPosition(sheet.getByRole("heading", { name: "details" })) & follows,
+			heading.compareDocumentPosition(sheet.getByRole("region", { name: "details" })) & follows,
 		).toBeTruthy();
 	});
 

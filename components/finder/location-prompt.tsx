@@ -1,8 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightIcon, LoaderCircleIcon, NavigationIcon } from "lucide-react";
+import {
+	ArrowRightIcon,
+	ChevronRightIcon,
+	LoaderCircleIcon,
+	NavigationIcon,
+	TriangleAlertIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -54,7 +69,7 @@ export function LocationPrompt({
 	return (
 		<section
 			aria-labelledby="location-prompt-title"
-			className="container mx-auto max-w-3xl px-4 pt-4 pb-2"
+			className="container mx-auto max-w-6xl px-4 pt-4 pb-2"
 		>
 			<h2 id="location-prompt-title" className="text-base font-semibold">
 				{t("closestFirst")}
@@ -139,9 +154,32 @@ export function LocationPrompt({
 				</p>
 			)}
 			{permissionState === "denied" && !error && (
-				<p className="mt-2 text-sm text-muted-foreground">
-					{t("turnOnLocationAccess")}
-				</p>
+				// The steps open over the page: they are for the few who want them, and
+				// a ZIP code is quicker, so they take no room and move nothing
+				<Dialog>
+					<DialogTrigger className="mt-1 inline-flex items-center gap-1.5 rounded-sm py-2.5 text-sm font-medium text-caution-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+						<TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
+						<span className="underline decoration-caution-foreground/40 underline-offset-4 hover:decoration-caution-foreground">
+							{t("locationBlocked")}
+						</span>
+						<ChevronRightIcon aria-hidden="true" className="size-4" />
+					</DialogTrigger>
+					<DialogContent showCloseButton={false}>
+						<DialogHeader>
+							<DialogTitle>{t("turnOnLocation")}</DialogTitle>
+						</DialogHeader>
+						<ol className="list-decimal space-y-2 pl-5 text-muted-foreground">
+							<li>{t("locationStepSiteSettings")}</li>
+							<li>{t("locationStepAllow")}</li>
+							<li>{t("locationStepReload")}</li>
+						</ol>
+						<DialogFooter>
+							<DialogClose render={<Button variant="outline" className="h-10" />}>
+								{t("close")}
+							</DialogClose>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
 			)}
 		</section>
 	);

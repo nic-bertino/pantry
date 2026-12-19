@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { LocationPrompt } from "./location-prompt";
@@ -69,8 +69,25 @@ describe("LocationPrompt", () => {
 	it("leaves only the ZIP field when location access is blocked", () => {
 		renderPrompt({ permissionState: "denied" });
 		expect(screen.queryByRole("button", { name: "useMyLocation" })).toBeNull();
-		expect(screen.getByText("turnOnLocationAccess")).toBeInTheDocument();
+		expect(screen.getByText("locationBlocked")).toBeInTheDocument();
 		expect(screen.getByLabelText("zipCode")).toBeInTheDocument();
+	});
+
+	it("opens the steps to turn location on from the warning, over the page", () => {
+		renderPrompt({ permissionState: "denied" });
+		expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+
+		fireEvent.click(screen.getByRole("button", { name: "locationBlocked" }));
+		const dialog = screen.getByRole("dialog", { name: "turnOnLocation" });
+		expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
+
+		fireEvent.click(within(dialog).getByRole("button", { name: "close" }));
+		expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+	});
+
+	it("says nothing about location access when it isn't blocked", () => {
+		renderPrompt();
+		expect(screen.queryByText("locationBlocked")).toBeNull();
 	});
 
 	it("names the ZIP field with a label in view, and shows no sample value in it", () => {

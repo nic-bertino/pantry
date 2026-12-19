@@ -175,8 +175,8 @@ export function LocationInput({
 		<PopoverPrimitive.Root open={open} onOpenChange={handleOpenChange}>
 			<PopoverPrimitive.Trigger
 				aria-label={isLoading ? t("locatingYou") : undefined}
-				// Outline, not filled: in the filter rows a filled pill means "selected"
-				className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 active:bg-muted"
+				// No outline: this says where you are, and the filter beside it has one
+				className="-ml-2 inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm min-[360px]:text-base font-semibold text-foreground transition-colors hover:bg-muted active:bg-muted"
 			>
 				{isLoading ? (
 					<LoaderCircleIcon
@@ -184,10 +184,14 @@ export function LocationInput({
 						className="h-4 w-4 shrink-0 animate-spin text-brand-green motion-reduce:animate-none"
 					/>
 				) : (
-					<MapPinIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-green" />
+					<MapPinIcon
+						aria-hidden="true"
+						// The smallest phones need the room for the distance beside it
+						className="h-4 w-4 shrink-0 text-brand-green max-[359px]:hidden"
+					/>
 				)}
 				{getTriggerLabel()}
-				<ChevronDownIcon aria-hidden="true" className="h-3 w-3 text-muted-foreground" />
+				<ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
 			</PopoverPrimitive.Trigger>
 
 			<PopoverPrimitive.Portal>
@@ -210,7 +214,7 @@ export function LocationInput({
 							>
 								{feedback === "loading" && (
 									<div className="flex flex-col items-center gap-2 py-4">
-										<LoaderCircleIcon aria-hidden="true" className="h-5 w-5 animate-spin motion-reduce:animate-none text-primary" />
+										<LoaderCircleIcon aria-hidden="true" className="h-5 w-5 animate-spin motion-reduce:animate-none text-muted-foreground" />
 										<p className="text-sm text-muted-foreground">
 											{t("locatingYou")}
 										</p>
@@ -219,7 +223,7 @@ export function LocationInput({
 
 								{feedback === "success" && (
 									<div className="flex flex-col items-center gap-2 py-4">
-										<CheckIcon aria-hidden="true" className="h-5 w-5 text-primary" />
+										<CheckIcon aria-hidden="true" className="h-5 w-5 text-muted-foreground" />
 										<p className="text-sm text-muted-foreground">
 											{t("locationSet")}
 										</p>

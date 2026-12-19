@@ -8,9 +8,8 @@ export function Footer() {
 
 	return (
 		<footer className="border-t border-border bg-background mt-8">
-			<div className="container mx-auto flex max-w-3xl flex-col items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-				{/* Shown in the header from sm up */}
-				<p className="sm:hidden">
+			<div className="container mx-auto flex max-w-6xl flex-col items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+				<p>
 					{t("poweredBy")}{" "}
 					<a
 						href="https://www.feedingsandiego.com"

@@ -6,7 +6,7 @@ import { type DistanceRing, RING_MILES } from "@/lib/geo/distance-ring";
 import { useTranslations } from "@/lib/i18n/use-translations";
 import type { DisplayLocation, TimeFilter } from "@/lib/types/location";
 import { cn } from "@/lib/utils";
-import { LocationCard } from "./location-card";
+import { LocationCard, ROWS_CLASS } from "./location-card";
 
 /** How many upcoming sessions to suggest */
 const SUGGESTION_COUNT = 3;
@@ -34,6 +34,8 @@ interface EmptyStateProps {
 	unfilteredCounts: Record<TimeFilter, number>;
 	/** Upcoming sessions in start order */
 	nextUp: DisplayLocation[];
+	/** The place whose details are showing beside the list */
+	selectedId?: string | null;
 	now: Date;
 	onSelect: (location: DisplayLocation) => void;
 	onFilterChange: (filter: TimeFilter) => void;
@@ -46,6 +48,7 @@ export function EmptyState({
 	counts,
 	unfilteredCounts,
 	nextUp,
+	selectedId = null,
 	now,
 	onSelect,
 	onFilterChange,
@@ -84,17 +87,12 @@ export function EmptyState({
 
 	// One axis: left-aligned when there's a list to scan, centered when it's just a message
 	return (
-		<div
-			className={cn(
-				"container mx-auto max-w-3xl px-4",
-				hasSuggestions ? "py-6" : "py-12 text-center",
-			)}
-		>
+		<div className={hasSuggestions ? "py-2" : "py-8 text-center"}>
 			<h2 className={cn("font-semibold", hasSuggestions && "px-1")}>{getMessage()}</h2>
 			{!hasActions && !hasSuggestions && (
-				<p className="mt-1 text-sm text-muted-foreground">
-					{t("tryDifferentFilter")}
-				</p>
+				<Button asChild className="mt-4">
+					<a href="https://www.feedingsandiego.com">{t("visitFeedingSanDiego")}</a>
+				</Button>
 			)}
 
 			{hasActions && (
@@ -109,8 +107,12 @@ export function EmptyState({
 						</Button>
 					)}
 					{hiddenByDistance && (
-						<Button variant="outline" onClick={onClearDistance}>
-							{t("clearDistanceFilter")}
+						// Filled when it is the only way on
+						<Button
+							variant={nextFilter ? "outline" : "default"}
+							onClick={onClearDistance}
+						>
+							{t("showAllDistances")}
 						</Button>
 					)}
 				</div>
@@ -121,13 +123,14 @@ export function EmptyState({
 					<h2 id="opening-next" className="mb-2 px-1 text-sm font-semibold text-muted-foreground">
 						{t("openingNext")}
 					</h2>
-					<div className="space-y-2">
+					<div className={ROWS_CLASS}>
 						{suggestions.map((location) => (
 							<LocationCard
 								key={location.id}
 								location={location}
 								now={now}
 								statusMode="full"
+								selected={location.id === selectedId}
 								onClick={() => onSelect(location)}
 							/>
 						))}

@@ -8,15 +8,8 @@ import { useTranslations } from "@/lib/i18n/use-translations";
 import type { TimeFilter } from "@/lib/types/location";
 import { cn } from "@/lib/utils";
 
-/** Shared pill style for every chip in the bars above the list */
-export function chipClassName(isActive: boolean): string {
-	return cn(
-		"h-10 shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
-		isActive
-			? "border-primary bg-primary font-medium text-primary-foreground"
-			: "border-border text-muted-foreground hover:text-foreground hover:bg-muted/50 active:bg-muted",
-	);
-}
+/** Height of the pinned bar; the list's headings stick this far down */
+export const BAR_HEIGHT = 45;
 
 /** Id of the list section a group renders into, the target of a jump */
 export const sectionId = (group: LocationGroup) => `section-${group.key}`;
@@ -49,8 +42,53 @@ export function scrollToGroup(group: LocationGroup, { focus = false } = {}) {
 const FADE = "1.5rem";
 
 /**
- * Pinned row of days. The list below is one timeline for the week; a chip
- * scrolls to its day and hides nothing.
+ * The day being read: the last one whose section has reached the bar.
+ * A press holds its own day until the visitor scrolls, because the last days
+ * can be too short to ever reach the bar.
+ */
+function useCurrentDay(groups: LocationGroup[]) {
+	const [current, setCurrent] = useState<string | null>(null);
+	const held = useRef(false);
+
+	useEffect(() => {
+		const update = () => {
+			if (held.current) return;
+			const atEnd =
+				window.scrollY > 0 &&
+				window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1;
+			const reached = groups.filter((group) => {
+				const top = document.getElementById(sectionId(group))?.getBoundingClientRect().top;
+				return top !== undefined && top <= BAR_HEIGHT + 1;
+			});
+			setCurrent((atEnd ? groups.at(-1) : reached.at(-1))?.key ?? null);
+		};
+		const release = () => {
+			held.current = false;
+		};
+
+		update();
+		window.addEventListener("scroll", update, { passive: true });
+		const byVisitor = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+		for (const type of byVisitor) window.addEventListener(type, release, { passive: true });
+		return () => {
+			window.removeEventListener("scroll", update);
+			for (const type of byVisitor) window.removeEventListener(type, release);
+		};
+	}, [groups]);
+
+	const hold = (key: string) => {
+		held.current = true;
+		setCurrent(key);
+	};
+
+	// Above the first section, the first day is still the one on screen
+	const known = groups.some((group) => group.key === current);
+	return { current: known ? current : (groups[0]?.key ?? null), hold };
+}
+
+/**
+ * Pinned row of days. The list below is one timeline for the week; a day
+ * scrolls to its section and hides nothing, and the underline follows along.
  */
 export function DayJumpBar({
 	groups,
@@ -62,6 +100,16 @@ export function DayJumpBar({
 	const { t, locale } = useTranslations();
 	const scrollerRef = useRef<HTMLDivElement>(null);
 	const [overflow, setOverflow] = useState({ start: false, end: false });
+	const { current, hold } = useCurrentDay(groups);
+
+	// Keep the current day in view as the page scrolls. Only this row moves:
+	// scrollIntoView would move the page as well.
+	useEffect(() => {
+		const el = scrollerRef.current;
+		const day = el?.querySelector<HTMLElement>("[aria-current]");
+		if (!el || !day) return;
+		el.scrollLeft = day.offsetLeft - (el.clientWidth - day.offsetWidth) / 2;
+	}, [current]);
 
 	const label = (group: LocationGroup) => {
 		if (group.kind === "open-now") return t("groupOpenNow");
@@ -102,9 +150,7 @@ export function DayJumpBar({
 		// Hold the bar's space while the places load, so the list doesn't jump
 		return isLoading ? (
 			<div aria-hidden="true" className="border-b border-border">
-				<div className="container mx-auto max-w-3xl px-4 py-2">
-					<div className="h-10" />
-				</div>
+				<div className="h-11" />
 			</div>
 		) : null;
 	}
@@ -116,25 +162,37 @@ export function DayJumpBar({
 			aria-label={locale === "es" ? "Ir a un día" : "Jump to a day"}
 			className="border-b border-border"
 		>
-			<div className="container mx-auto flex max-w-3xl items-center px-4 py-2">
+			<div className="container mx-auto flex max-w-6xl items-center px-2">
 				<div
 					ref={scrollerRef}
-					className="scrollbar-hide relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+					className="scrollbar-hide relative flex min-w-0 flex-1 items-center overflow-x-auto"
 					style={{ maskImage, WebkitMaskImage: maskImage }}
 				>
-					{groups.map((group) => (
-						<button
-							key={group.key}
-							type="button"
-							onClick={() => scrollToGroup(group, { focus: true })}
-							className={chipClassName(false)}
-						>
-							{label(group)}
-							<span className="tabular-nums">
-								{approximateCount(group.locations.length)}
-							</span>
-						</button>
-					))}
+					{groups.map((group) => {
+						const isCurrent = group.key === current;
+						return (
+							<button
+								key={group.key}
+								type="button"
+								aria-current={isCurrent ? "true" : undefined}
+								onClick={() => {
+									hold(group.key);
+									scrollToGroup(group, { focus: true });
+								}}
+								className={cn(
+									"relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+									isCurrent
+										? "font-semibold text-brand-green after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand-green"
+										: "font-medium text-muted-foreground hover:text-foreground",
+								)}
+							>
+								{label(group)}
+								<span className="text-xs font-normal tabular-nums">
+									{approximateCount(group.locations.length)}
+								</span>
+							</button>
+						);
+					})}
 				</div>
 			</div>
 		</nav>

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 const toneClasses: Record<SessionLabel["tone"], string> = {
 	open: "font-medium text-brand-green",
 	soon: "text-foreground",
-	later: "text-muted-foreground",
+	later: "text-foreground",
 };
 
 /**

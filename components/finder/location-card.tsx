@@ -1,11 +1,12 @@
 "use client";
 
 import { memo } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import { locationHref } from "@/hooks/use-location-param";
 import { describeSession, type SessionLabel } from "@/lib/format/session";
 import { useTranslations } from "@/lib/i18n/use-translations";
 import type { DisplayLocation } from "@/lib/types/location";
-import { RequirementTag } from "./requirement-tag";
+import { cn } from "@/lib/utils";
+import { RequirementTags } from "./requirement-tag";
 import { SessionStatus } from "./session-status";
 
 interface LocationCardProps {
@@ -18,20 +19,26 @@ interface LocationCardProps {
 	statusMode?: "compact" | "full";
 	/** Card sits under an "Open now" heading, so the status can drop "Open" */
 	underOpenHeading?: boolean;
+	/** Its details are showing in the pane beside the list */
+	selected?: boolean;
 	onClick?: () => void;
 }
+
+/** Rows share one surface with a line between them, so the eye runs straight down */
+export const ROWS_CLASS =
+	"divide-y divide-border overflow-hidden rounded-xl bg-card";
 
 export const LocationCard = memo(function LocationCard({
 	location,
 	now,
 	statusMode = "compact",
 	underOpenHeading = false,
+	selected = false,
 	onClick,
 }: LocationCardProps) {
 	const { t, tBilingual, locale } = useTranslations();
 
 	const name = tBilingual(location.name);
-	const eligibility = tBilingual(location.eligibility);
 	const label: SessionLabel = location.session
 		? describeSession(location.session, now, location.timezone, {
 				t,
@@ -41,42 +48,59 @@ export const LocationCard = memo(function LocationCard({
 			})
 		: { tone: "later", text: t("callForHours") };
 
-	// The heading holds the only interactive element; its ::after stretches
-	// over the card so the whole surface is clickable without nesting block
-	// content inside a <button>.
+	// A plain click opens the sheet here. With a modifier key, the browser
+	// follows the link itself, into a new tab or window.
+	const handleClick = (event: React.MouseEvent) => {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		onClick?.();
+	};
+
+	// A phone has no hover and no pane, so there the underline is what says a
+	// row opens. Beside the pane it shows on hover only: the pane, the selected
+	// row and the pointer already say it.
+	// The name is the only link; its ::after stretches over the row, so the
+	// whole surface opens the place without nesting block content in an <a>.
 	return (
-		<article className="relative flex items-start gap-3 rounded-lg bg-card p-4 transition-colors hover:bg-muted has-[button:active]:bg-muted has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring sm:py-3">
-			<div className="min-w-0 flex-1">
-				<h3 className="font-medium leading-snug">
-					<button
-						type="button"
-						onClick={onClick}
-						className="line-clamp-2 text-left outline-none after:absolute after:inset-0 after:rounded-lg"
+		<article
+			className={cn(
+				"group relative px-4 py-3 transition-colors has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset has-[a:focus-visible]:ring-ring",
+				selected ? "bg-accent" : "hover:bg-muted active:bg-muted",
+			)}
+		>
+			<div className="flex items-start justify-between gap-3">
+				<h3 className="min-w-0 font-medium leading-snug">
+					<a
+						href={locationHref(location.id)}
+						onClick={handleClick}
+						aria-current={selected ? "true" : undefined}
+						className="underline decoration-foreground/30 decoration-1 underline-offset-4 outline-none transition-colors after:absolute after:inset-0 group-hover:decoration-foreground group-active:decoration-foreground md:decoration-transparent md:group-hover:decoration-foreground md:group-active:decoration-foreground"
 					>
 						{name}
-					</button>
+					</a>
 				</h3>
-				<p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-					<SessionStatus label={label} />
-					<span className="text-muted-foreground">
-						{location.city}
-						{location.distance !== undefined &&
-							` · ${t("milesAway", { miles: location.distance.toFixed(1) })}`}
-					</span>
-				</p>
-				{location.session?.change && (
-					<p className="mt-2 text-xs font-medium text-caution-foreground">{t("scheduleChange")}</p>
-				)}
-				{eligibility && (
-					<p className="mt-2 flex">
-						<RequirementTag text={eligibility} />
+				{/* Its own column, so distances compare straight down the list */}
+				{location.distance !== undefined && (
+					<p className="mt-px shrink-0 text-sm leading-[1.375rem] tabular-nums">
+						{t("milesAway", { miles: location.distance.toFixed(1) })}
 					</p>
 				)}
 			</div>
-			<ChevronRightIcon
-				aria-hidden="true"
-				className="mt-1 h-4 w-4 shrink-0 text-muted-foreground"
-			/>
+			{/* When on the left, where on the right, in every row */}
+			<div className="mt-0.5 flex items-start justify-between gap-3 text-sm">
+				<p className="min-w-0">
+					<SessionStatus label={label} />
+				</p>
+				<p className="shrink-0 text-muted-foreground">{location.city}</p>
+			</div>
+			{location.eligibility && (
+				<p className="mt-1.5 flex flex-wrap gap-1">
+					<RequirementTags eligibility={location.eligibility} />
+				</p>
+			)}
+			{location.session?.change && (
+				<p className="mt-1.5 text-xs font-medium text-caution-foreground">{t("scheduleChange")}</p>
+			)}
 		</article>
 	);
 });

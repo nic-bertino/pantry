@@ -85,6 +85,37 @@ describe("DayJumpBar", () => {
 		section.remove();
 	});
 
+	it("marks the first day until the list scrolls, then the day that was pressed", () => {
+		render(<DayJumpBar groups={week} />);
+		const days = screen.getAllByRole("button");
+		const marked = () => days.filter((day) => day.hasAttribute("aria-current"));
+		expect(marked()).toEqual([days[0]]);
+
+		fireEvent.click(days[3]);
+		expect(marked()).toEqual([days[3]]);
+		// The jump's own scrolling doesn't take the mark away again
+		fireEvent.scroll(window);
+		expect(marked()).toEqual([days[3]]);
+	});
+
+	it("follows the list as the visitor scrolls", () => {
+		const tops: Record<string, number> = { "open-now": -900, "later-today": -300, "day-1": 400, "day-3": 900 };
+		const sections = week.map((day) => {
+			const section = document.createElement("section");
+			section.id = sectionId(day);
+			section.getBoundingClientRect = () => ({ top: tops[day.key] }) as DOMRect;
+			document.body.append(section);
+			return section;
+		});
+
+		render(<DayJumpBar groups={week} />);
+		expect(screen.getByRole("button", { current: true })).toHaveTextContent("groupLaterToday");
+		tops["day-1"] = 45;
+		fireEvent.scroll(window);
+		expect(screen.getByRole("button", { current: true })).toHaveTextContent("groupTomorrow");
+		for (const section of sections) section.remove();
+	});
+
 	it("renders nothing when the list is empty", () => {
 		const { container } = render(<DayJumpBar groups={[]} />);
 		expect(container).toBeEmptyDOMElement();
