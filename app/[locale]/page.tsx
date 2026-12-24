@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import {
 	Suspense,
 	useEffect,
@@ -7,7 +8,6 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { useSearchParams } from "next/navigation";
 import {
 	DayJumpBar,
 	groupForFilter,
@@ -17,8 +17,8 @@ import { DistanceSelect } from "@/components/finder/distance-select";
 import { Footer } from "@/components/finder/footer";
 import { Header } from "@/components/finder/header";
 import { LocationInput } from "@/components/finder/location-input";
-import { LocationPrompt } from "@/components/finder/location-prompt";
 import { LocationList } from "@/components/finder/location-list";
+import { LocationPrompt } from "@/components/finder/location-prompt";
 import { hasSavedLocation, useGeolocation } from "@/hooks/use-geolocation";
 import { useLocations } from "@/hooks/use-locations";
 import { useRegion } from "@/hooks/use-region";
@@ -189,7 +189,7 @@ function FinderContent() {
 				) : coordinates || autoLocating ? (
 					// Also while reading a location the browser already allowed: the
 					// row shows that it is working, and is the height it will end at
-					<div className="container mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 pt-3">
+					<div className="container mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-4 pt-2.5">
 						<LocationInput
 							coordinates={coordinates}
 							source={locationSource}

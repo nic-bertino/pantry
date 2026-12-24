@@ -1,6 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocationPrompt } from "./location-prompt";
 
 vi.mock("@/lib/i18n/use-translations", () => ({
@@ -16,7 +22,9 @@ vi.mock("@/lib/geo/zip-lookup", () => ({
 
 vi.mock("@/lib/analytics/clarity", () => ({ trackClarityEvent: vi.fn() }));
 
-function renderPrompt(overrides: Partial<ComponentProps<typeof LocationPrompt>> = {}) {
+function renderPrompt(
+	overrides: Partial<ComponentProps<typeof LocationPrompt>> = {},
+) {
 	const props = {
 		permissionState: "prompt" as const,
 		isLoading: false,
@@ -30,7 +38,9 @@ function renderPrompt(overrides: Partial<ComponentProps<typeof LocationPrompt>> 
 }
 
 const typeZip = (zip: string) => {
-	fireEvent.change(screen.getByLabelText("zipCode"), { target: { value: zip } });
+	fireEvent.change(screen.getByLabelText("zipCode"), {
+		target: { value: zip },
+	});
 	fireEvent.click(screen.getByRole("button", { name: "zipSubmit" }));
 };
 
@@ -90,11 +100,11 @@ describe("LocationPrompt", () => {
 		expect(screen.queryByText("locationBlocked")).toBeNull();
 	});
 
-	it("names the ZIP field with a label in view, and shows no sample value in it", () => {
+	it("names the ZIP field with a label in view and gives a sample ZIP placeholder", () => {
 		renderPrompt();
 		const field = screen.getByLabelText("zipCode");
 		expect(screen.getByText("zipCode").tagName).toBe("LABEL");
-		expect(field).not.toHaveAttribute("placeholder");
+		expect(field).toHaveAttribute("placeholder", "92101");
 		expect(field).not.toHaveAttribute("aria-label");
 	});
 
@@ -111,7 +121,9 @@ describe("LocationPrompt", () => {
 
 	it("attaches the submit to the field, named for screen readers", () => {
 		renderPrompt();
-		const group = screen.getByLabelText("zipCode").closest('[data-slot="input-group"]');
+		const group = screen
+			.getByLabelText("zipCode")
+			.closest('[data-slot="input-group"]');
 		const submit = screen.getByRole("button", { name: "zipSubmit" });
 		expect(group).toContainElement(submit);
 		expect(submit).toHaveAttribute("type", "submit");
@@ -123,7 +135,9 @@ describe("LocationPrompt", () => {
 			screen
 				.getAllByRole("button")
 				.filter((button) => button.dataset.variant === "default")
-				.map((button) => button.getAttribute("aria-label") ?? button.textContent);
+				.map(
+					(button) => button.getAttribute("aria-label") ?? button.textContent,
+				);
 
 		renderPrompt();
 		expect(filled()).toEqual(["useMyLocation"]);

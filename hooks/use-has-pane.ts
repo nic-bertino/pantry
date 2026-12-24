@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 const PANE_QUERY = "(min-width: 48rem)";
 
 function subscribe(onChange: () => void) {
+	if (typeof window === "undefined" || !window.matchMedia) return () => {};
 	const query = window.matchMedia(PANE_QUERY);
 	query.addEventListener("change", onChange);
 	return () => query.removeEventListener("change", onChange);
@@ -18,7 +19,7 @@ function subscribe(onChange: () => void) {
 export function useHasPane(): boolean {
 	return useSyncExternalStore(
 		subscribe,
-		() => window.matchMedia(PANE_QUERY).matches,
+		() => window.matchMedia?.(PANE_QUERY).matches ?? false,
 		() => false,
 	);
 }

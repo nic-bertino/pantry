@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
 	ArrowRightIcon,
 	ChevronRightIcon,
@@ -8,6 +7,7 @@ import {
 	NavigationIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -69,20 +69,20 @@ export function LocationPrompt({
 	return (
 		<section
 			aria-labelledby="location-prompt-title"
-			className="container mx-auto max-w-6xl px-4 pt-4 pb-2"
+			className="container mx-auto max-w-6xl px-4 pt-3 pb-1.5"
 		>
 			<h2 id="location-prompt-title" className="text-base font-semibold">
 				{t("closestFirst")}
 			</h2>
 
-			{/* One row on one baseline: the one-tap way, or a ZIP code */}
-			<div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-3">
+			{/* Full-width primary tap target on phones; one baseline on wider screens */}
+			<div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
 				{canUseBrowser && (
 					<Button
 						type="button"
 						onClick={onRequestBrowserLocation}
 						disabled={isLoading}
-						className="h-10"
+						className="h-11 w-full text-base sm:h-10 sm:w-auto sm:text-sm"
 					>
 						{isLoading ? (
 							<LoaderCircleIcon
@@ -98,7 +98,9 @@ export function LocationPrompt({
 				<form onSubmit={handleSubmit} className="flex items-center gap-2">
 					{/* "or" stays with the ZIP field, so it wraps with it on a phone */}
 					{canUseBrowser && (
-						<span className="pr-1 text-sm text-muted-foreground">{t("or")}</span>
+						<span className="pr-0.5 text-sm text-muted-foreground">
+							{t("or")}
+						</span>
 					)}
 					<label
 						htmlFor="prompt-zip"
@@ -107,13 +109,14 @@ export function LocationPrompt({
 						{t("zipCode")}
 					</label>
 					{/* The field and its submit are one control, so neither reads as a day chip */}
-					<InputGroup className="h-10 w-28">
+					<InputGroup className="h-11 flex-1 bg-card sm:h-10 sm:w-32 sm:flex-none">
 						<InputGroupInput
 							id="prompt-zip"
 							type="text"
 							inputMode="numeric"
 							pattern="[0-9]*"
 							maxLength={5}
+							placeholder="92101"
 							autoComplete="postal-code"
 							value={zipInput}
 							onChange={(event) => {
@@ -122,8 +125,9 @@ export function LocationPrompt({
 							}}
 							aria-invalid={!!zipError}
 							aria-describedby={zipError ? "prompt-zip-error" : undefined}
+							className="text-base sm:text-sm"
 						/>
-						<InputGroupAddon align="inline-end">
+						<InputGroupAddon align="inline-end" className="pr-0.5">
 							<InputGroupButton
 								type="submit"
 								// One filled button at a time: this one, when it is the only way
@@ -132,8 +136,8 @@ export function LocationPrompt({
 								aria-label={t("zipSubmit")}
 								className={
 									canUseBrowser
-										? "bg-primary/10 text-primary hover:bg-primary/20"
-										: undefined
+										? "size-10 bg-primary/10 text-primary hover:bg-primary/20 sm:size-8"
+										: "size-10 sm:size-8"
 								}
 							>
 								<ArrowRightIcon aria-hidden="true" />
@@ -144,7 +148,11 @@ export function LocationPrompt({
 			</div>
 
 			{zipError && (
-				<p id="prompt-zip-error" role="alert" className="mt-2 text-sm text-destructive">
+				<p
+					id="prompt-zip-error"
+					role="alert"
+					className="mt-2 text-sm text-destructive"
+				>
 					{zipError}
 				</p>
 			)}
@@ -174,7 +182,9 @@ export function LocationPrompt({
 							<li>{t("locationStepReload")}</li>
 						</ol>
 						<DialogFooter>
-							<DialogClose render={<Button variant="outline" className="h-10" />}>
+							<DialogClose
+								render={<Button variant="outline" className="h-10" />}
+							>
 								{t("close")}
 							</DialogClose>
 						</DialogFooter>

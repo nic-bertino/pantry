@@ -1,6 +1,8 @@
 {
+  "id": "/",
   "name": "Pantry",
   "short_name": "Pantry",
+  "start_url": "/",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",
@@ -15,7 +17,7 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#ffffff",
-  "background_color": "#ffffff",
+  "theme_color": "#2f6b53",
+  "background_color": "#f7fbf9",
   "display": "standalone"
 }

@@ -8,8 +8,8 @@ import { useTranslations } from "@/lib/i18n/use-translations";
 import type { TimeFilter } from "@/lib/types/location";
 import { cn } from "@/lib/utils";
 
-/** Height of the pinned bar; the list's headings stick this far down */
-export const BAR_HEIGHT = 45;
+/** Height of the pinned bar (h-11 + 1px border at 17px root); the list's headings stick this far down */
+export const BAR_HEIGHT = 48;
 
 /** Id of the list section a group renders into, the target of a jump */
 export const sectionId = (group: LocationGroup) => `section-${group.key}`;
@@ -24,7 +24,10 @@ export function groupForFilter(
 ): LocationGroup | null {
 	// Today starts at the top: what is open now, then what opens later
 	if (filter === "tomorrow") {
-		return groups.find((group) => group.kind === "day" && group.dayOffset === 1) ?? null;
+		return (
+			groups.find((group) => group.kind === "day" && group.dayOffset === 1) ??
+			null
+		);
 	}
 	return null;
 }
@@ -32,8 +35,13 @@ export function groupForFilter(
 export function scrollToGroup(group: LocationGroup, { focus = false } = {}) {
 	const section = document.getElementById(sectionId(group));
 	if (!section) return;
-	const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-	section.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+	const reduceMotion = window.matchMedia(
+		"(prefers-reduced-motion: reduce)",
+	).matches;
+	section.scrollIntoView({
+		behavior: reduceMotion ? "auto" : "smooth",
+		block: "start",
+	});
 	// Take the keyboard and a screen reader to the day as well, not only the view
 	if (focus) section.focus({ preventScroll: true });
 }
@@ -46,19 +54,26 @@ const FADE = "1.5rem";
  * A press holds its own day until the visitor scrolls, because the last days
  * can be too short to ever reach the bar.
  */
-function useCurrentDay(groups: LocationGroup[]) {
+function useCurrentDay(
+	groups: LocationGroup[],
+	barRef: React.RefObject<HTMLElement | null>,
+) {
 	const [current, setCurrent] = useState<string | null>(null);
 	const held = useRef(false);
 
 	useEffect(() => {
 		const update = () => {
 			if (held.current) return;
+			const barHeight = barRef.current?.offsetHeight || BAR_HEIGHT;
 			const atEnd =
 				window.scrollY > 0 &&
-				window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1;
+				window.innerHeight + window.scrollY >=
+					document.documentElement.scrollHeight - 1;
 			const reached = groups.filter((group) => {
-				const top = document.getElementById(sectionId(group))?.getBoundingClientRect().top;
-				return top !== undefined && top <= BAR_HEIGHT + 1;
+				const top = document
+					.getElementById(sectionId(group))
+					?.getBoundingClientRect().top;
+				return top !== undefined && top <= barHeight + 1;
 			});
 			setCurrent((atEnd ? groups.at(-1) : reached.at(-1))?.key ?? null);
 		};
@@ -69,12 +84,13 @@ function useCurrentDay(groups: LocationGroup[]) {
 		update();
 		window.addEventListener("scroll", update, { passive: true });
 		const byVisitor = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
-		for (const type of byVisitor) window.addEventListener(type, release, { passive: true });
+		for (const type of byVisitor)
+			window.addEventListener(type, release, { passive: true });
 		return () => {
 			window.removeEventListener("scroll", update);
 			for (const type of byVisitor) window.removeEventListener(type, release);
 		};
-	}, [groups]);
+	}, [groups, barRef]);
 
 	const hold = (key: string) => {
 		held.current = true;
@@ -98,9 +114,10 @@ export function DayJumpBar({
 	isLoading?: boolean;
 }) {
 	const { t, locale } = useTranslations();
+	const barRef = useRef<HTMLElement>(null);
 	const scrollerRef = useRef<HTMLDivElement>(null);
 	const [overflow, setOverflow] = useState({ start: false, end: false });
-	const { current, hold } = useCurrentDay(groups);
+	const { current, hold } = useCurrentDay(groups, barRef);
 
 	// Keep the current day in view as the page scrolls. Only this row moves:
 	// scrollIntoView would move the page as well.
@@ -108,7 +125,18 @@ export function DayJumpBar({
 		const el = scrollerRef.current;
 		const day = el?.querySelector<HTMLElement>("[aria-current]");
 		if (!el || !day) return;
-		el.scrollLeft = day.offsetLeft - (el.clientWidth - day.offsetWidth) / 2;
+		const targetLeft = day.offsetLeft - (el.clientWidth - day.offsetWidth) / 2;
+		const reduceMotion = window.matchMedia?.(
+			"(prefers-reduced-motion: reduce)",
+		).matches;
+		if (typeof el.scrollTo === "function") {
+			el.scrollTo({
+				left: targetLeft,
+				behavior: reduceMotion ? "auto" : "smooth",
+			});
+		} else {
+			el.scrollLeft = targetLeft;
+		}
 	}, [current]);
 
 	const label = (group: LocationGroup) => {
@@ -159,13 +187,14 @@ export function DayJumpBar({
 
 	return (
 		<nav
+			ref={barRef}
 			aria-label={locale === "es" ? "Ir a un día" : "Jump to a day"}
 			className="border-b border-border"
 		>
 			<div className="container mx-auto flex max-w-6xl items-center px-2">
 				<div
 					ref={scrollerRef}
-					className="scrollbar-hide relative flex min-w-0 flex-1 items-center overflow-x-auto"
+					className="scrollbar-hide relative flex min-w-0 flex-1 snap-x snap-proximity items-center overflow-x-auto"
 					style={{ maskImage, WebkitMaskImage: maskImage }}
 				>
 					{groups.map((group) => {
@@ -180,7 +209,7 @@ export function DayJumpBar({
 									scrollToGroup(group, { focus: true });
 								}}
 								className={cn(
-									"relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+									"relative inline-flex h-11 shrink-0 snap-center items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
 									isCurrent
 										? "font-semibold text-brand-green after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand-green"
 										: "font-medium text-muted-foreground hover:text-foreground",

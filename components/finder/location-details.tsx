@@ -1,8 +1,25 @@
 "use client";
 
-import { type ElementType, Fragment, type Ref } from "react";
-import { CalendarClockIcon, ClipboardCheckIcon, MapPinIcon, PhoneIcon, XIcon } from "lucide-react";
+import {
+	CalendarClockIcon,
+	CheckIcon,
+	ClipboardCheckIcon,
+	MapPinIcon,
+	PhoneIcon,
+	Share2Icon,
+	XIcon,
+} from "lucide-react";
+import {
+	type ElementType,
+	Fragment,
+	type Ref,
+	useEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { Button } from "@/components/ui/button";
+import { locationHref } from "@/hooks/use-location-param";
 import { parseHoursText } from "@/lib/format/hours";
 import { describeSession, type SessionLabel } from "@/lib/format/session";
 import { useTranslations } from "@/lib/i18n/use-translations";
@@ -19,11 +36,11 @@ import { SessionStatus } from "./session-status";
 const ACTION_CLASS = "h-11 min-w-0 shrink text-base";
 
 /**
- * A fact that can be acted on. It reads as text and the rows sit close, as one
- * group; Directions and Call below are the full-size ways to do the same.
+ * A fact that can be acted on. Sized to a 44px touch target so it is easy
+ * to tap on phones without hitting neighboring rows.
  */
 const FACT_LINK_CLASS =
-	"inline-block py-1.5 underline underline-offset-2 transition-colors hover:text-brand-green";
+	"inline-flex min-h-11 items-center py-2 underline underline-offset-2 transition-colors hover:text-brand-green";
 
 /** A web address as people say it: no scheme, no www, no trailing slash */
 function displayUrl(url: string): string {
@@ -42,6 +59,32 @@ function telUrl(phone: string): string {
 		: `tel:${digits(phone)}`;
 }
 
+const subscribeToNothing = () => () => {};
+
+/** Whether the current device runs iOS / iPadOS */
+export function isAppleMobile(): boolean {
+	if (typeof navigator === "undefined") return false;
+	const ua = navigator.userAgent;
+	return (
+		/iPhone|iPad|iPod/i.test(ua) ||
+		(/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
+	);
+}
+
+/**
+ * Direct turn-by-turn directions URL: Apple Maps on iOS, Google Maps universal
+ * directions link on Android and desktop.
+ */
+export function buildDirectionsUrl(
+	fullAddress: string,
+	appleMaps: boolean,
+): string {
+	const encoded = encodeURIComponent(fullAddress);
+	return appleMaps
+		? `https://maps.apple.com/?daddr=${encoded}`
+		: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`;
+}
+
 const SERVICE_KEYS = {
 	"Walk-up": "walkUp",
 	"Drive-through": "driveThrough",
@@ -58,6 +101,8 @@ interface LocationDetailsProps {
 	/** What the name and status render as: a sheet names itself with its own parts */
 	Title?: ElementType;
 	Description?: ElementType;
+	/** Optional primitive close wrapper (e.g. DrawerClose) when rendered in a sheet */
+	Close?: ElementType;
 	/** Left out when there is nothing to close */
 	onClose?: () => void;
 }
@@ -75,9 +120,23 @@ export function LocationDetails({
 	titleId,
 	Title = "h2",
 	Description = "div",
+	Close,
 	onClose,
 }: LocationDetailsProps) {
 	const { t, tBilingual, locale } = useTranslations();
+	const appleMaps = useSyncExternalStore(
+		subscribeToNothing,
+		isAppleMobile,
+		() => false,
+	);
+	const [copied, setCopied] = useState(false);
+	const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+		};
+	}, []);
 
 	const name = tBilingual(location.name);
 	const description = tBilingual(location.description).trim();
@@ -98,7 +157,11 @@ export function LocationDetails({
 		toDay: 7,
 	});
 	const statusLabel: SessionLabel = session
-		? describeSession(session, now, location.timezone, { t, locale, mode: "full" })
+		? describeSession(session, now, location.timezone, {
+				t,
+				locale,
+				mode: "full",
+			})
 		: {
 				tone: "later",
 				text:
@@ -109,14 +172,63 @@ export function LocationDetails({
 	const services = location.tags.map((tag) => t(SERVICE_KEYS[tag])).join(", ");
 
 	const fullAddress = `${location.address}, ${location.city}, ${location.state} ${location.postcode}`;
-	const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
+	const mapsUrl = buildDirectionsUrl(fullAddress, appleMaps);
 	const phoneUrl = location.phone ? telUrl(location.phone) : null;
+
+	const handleShare = async () => {
+		const shareUrl = `${window.location.origin}${window.location.pathname}${locationHref(location.id)}`;
+		if (typeof navigator.share === "function") {
+			try {
+				await navigator.share({
+					title: name,
+					text: `${name} — ${fullAddress}`,
+					url: shareUrl,
+				});
+				return;
+			} catch (err) {
+				if (err instanceof Error && err.name === "AbortError") return;
+			}
+		}
+		try {
+			await navigator.clipboard?.writeText(shareUrl);
+			setCopied(true);
+			if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+			copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+		} catch {
+			// Clipboard unavailable
+		}
+	};
+
+	const closeButton = onClose ? (
+		Close ? (
+			<Close
+				render={
+					<Button
+						variant="ghost"
+						aria-label={t("close")}
+						className="-mt-2 size-11 p-0"
+					/>
+				}
+			>
+				<XIcon aria-hidden="true" className="size-5" />
+			</Close>
+		) : (
+			<Button
+				variant="ghost"
+				onClick={onClose}
+				aria-label={t("close")}
+				className="-mt-2 size-11 p-0"
+			>
+				<XIcon aria-hidden="true" className="size-5" />
+			</Button>
+		)
+	) : null;
 
 	return (
 		<>
 			{/* On a short screen, such as a phone on its side, only the actions stay */}
-			<header className="sticky top-0 z-10 flex items-start gap-2 bg-inherit pt-4 pr-3 pb-3 pl-5 [@media(max-height:500px)]:static">
-				<div className="min-w-0 flex-1">
+			<header className="sticky top-0 z-10 flex items-start gap-1 bg-inherit pt-4 pr-3 pb-3 pl-5 [@media(max-height:500px)]:static">
+				<div className="min-w-0 flex-1 pr-1">
 					<Title
 						ref={titleRef}
 						id={titleId}
@@ -129,19 +241,32 @@ export function LocationDetails({
 						<SessionStatus label={statusLabel} />
 					</Description>
 					{/* How visitors are served, on a line of its own under when */}
-					{services && <p className="mt-0.5 text-sm text-muted-foreground">{services}</p>}
+					{services && (
+						<p className="mt-0.5 text-sm text-muted-foreground">{services}</p>
+					)}
 					{note && <p className="mt-1 text-sm text-muted-foreground">{note}</p>}
 				</div>
-				{onClose && (
+				<div className="flex shrink-0 items-center">
 					<Button
 						variant="ghost"
-						onClick={onClose}
-						aria-label={t("close")}
+						onClick={handleShare}
+						aria-label={copied ? t("linkCopied") : t("share")}
 						className="-mt-2 size-11 p-0"
 					>
-						<XIcon aria-hidden="true" className="size-5" />
+						{copied ? (
+							<CheckIcon
+								aria-hidden="true"
+								className="size-5 text-brand-green"
+							/>
+						) : (
+							<Share2Icon aria-hidden="true" className="size-5" />
+						)}
 					</Button>
-				)}
+					{closeButton}
+				</div>
+				<span className="sr-only" role="status" aria-live="polite">
+					{copied ? t("linkCopied") : ""}
+				</span>
 			</header>
 
 			<div className="space-y-5 px-5 pb-5">
@@ -150,7 +275,10 @@ export function LocationDetails({
 				{eligibility && (
 					<section>
 						<h3 className="mb-1.5 flex items-center gap-1.5 font-semibold text-caution-foreground">
-							<ClipboardCheckIcon aria-hidden="true" className="size-4 shrink-0" />
+							<ClipboardCheckIcon
+								aria-hidden="true"
+								className="size-4 shrink-0"
+							/>
 							{t("beforeYouGo")}
 						</h3>
 						<p className="text-foreground">{eligibility}</p>
@@ -160,14 +288,19 @@ export function LocationDetails({
 				{/* Hours */}
 				{(scheduleText || closures) && (
 					<section>
-						<h3 className="mb-1.5 font-semibold text-foreground">{t("hours")}</h3>
+						<h3 className="mb-1.5 font-semibold text-foreground">
+							{t("hours")}
+						</h3>
 						{/* Dates that break the usual hours, mostly holidays. They belong with
 						    the hours they change, and come before them. */}
 						{closures && (
 							// The words start at the left edge, like the rows under them
 							<div className="mb-2 text-caution-foreground">
 								<p className="flex items-center gap-1.5 font-semibold">
-									<CalendarClockIcon aria-hidden="true" className="size-4 shrink-0" />
+									<CalendarClockIcon
+										aria-hidden="true"
+										className="size-4 shrink-0"
+									/>
 									{t("scheduleChange")}
 								</p>
 								<p>{closures}</p>
@@ -179,10 +312,17 @@ export function LocationDetails({
 									const isToday = today !== null && row.days.includes(today);
 									return (
 										<Fragment key={row.label}>
-											<dt className={cn(isToday && "font-medium text-foreground")}>
+											<dt
+												className={cn(isToday && "font-medium text-foreground")}
+											>
 												{row.label}
 											</dt>
-											<dd className={cn("flex flex-wrap items-baseline gap-x-2", isToday && "font-medium text-foreground")}>
+											<dd
+												className={cn(
+													"flex flex-wrap items-baseline gap-x-2",
+													isToday && "font-medium text-foreground",
+												)}
+											>
 												{row.hours}
 												{isToday && (
 													<span className="text-xs font-normal text-muted-foreground">
@@ -195,7 +335,9 @@ export function LocationDetails({
 								})}
 							</dl>
 						) : (
-							scheduleText && <p className="text-muted-foreground">{scheduleText}</p>
+							scheduleText && (
+								<p className="text-muted-foreground">{scheduleText}</p>
+							)
 						)}
 					</section>
 				)}
@@ -203,7 +345,9 @@ export function LocationDetails({
 				{/* The place's own note. Some give one line per day, so keep the line breaks */}
 				{description && (
 					<section>
-						<h3 className="mb-1.5 font-semibold text-foreground">{t("goodToKnow")}</h3>
+						<h3 className="mb-1.5 font-semibold text-foreground">
+							{t("goodToKnow")}
+						</h3>
 						<p className="whitespace-pre-line text-foreground">{description}</p>
 					</section>
 				)}
@@ -212,7 +356,7 @@ export function LocationDetails({
 				{/* No heading: each row already says what it is */}
 				<section aria-label={t("details")}>
 					<dl className="grid grid-cols-[auto_1fr] gap-x-4 text-muted-foreground">
-						<dt className="py-1.5">{t("address")}</dt>
+						<dt className="flex min-h-11 items-center">{t("address")}</dt>
 						<dd className="text-foreground">
 							<a
 								href={mapsUrl}
@@ -223,14 +367,14 @@ export function LocationDetails({
 								{fullAddress}
 							</a>
 							{location.distance !== undefined && (
-								<p className="-mt-1 pb-1.5 text-muted-foreground">
+								<p className="-mt-1.5 pb-2 text-muted-foreground">
 									{t("aboutMilesAway", { miles: location.distance.toFixed(1) })}
 								</p>
 							)}
 						</dd>
 						{phoneUrl && (
 							<>
-								<dt className="py-1.5">{t("phone")}</dt>
+								<dt className="flex min-h-11 items-center">{t("phone")}</dt>
 								<dd className="text-foreground tabular-nums">
 									<a href={phoneUrl} className={FACT_LINK_CLASS}>
 										{location.phone}
@@ -240,7 +384,7 @@ export function LocationDetails({
 						)}
 						{location.website && (
 							<>
-								<dt className="py-1.5">{t("website")}</dt>
+								<dt className="flex min-h-11 items-center">{t("website")}</dt>
 								<dd className="break-words text-foreground [overflow-wrap:anywhere]">
 									<a
 										href={location.website}
@@ -266,7 +410,11 @@ export function LocationDetails({
 					</a>
 				</Button>
 				{phoneUrl && (
-					<Button variant="outline" asChild className={cn(ACTION_CLASS, "flex-1")}>
+					<Button
+						variant="outline"
+						asChild
+						className={cn(ACTION_CLASS, "flex-1")}
+					>
 						<a href={phoneUrl}>
 							<PhoneIcon aria-hidden="true" />
 							<span>{t("call")}</span>

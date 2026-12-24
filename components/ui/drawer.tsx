@@ -1,7 +1,7 @@
 "use client";
 
-import { XIcon } from "lucide-react";
 import { Drawer as DrawerPrimitive } from "@base-ui/react";
+import { XIcon } from "lucide-react";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,7 @@ function DrawerBackdrop({
 		<DrawerPrimitive.Backdrop
 			data-slot="drawer-backdrop"
 			className={cn(
-				"bg-black/80 supports-backdrop-filter:backdrop-blur-xs fixed inset-0 z-50 transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0",
+				"bg-black/70 supports-backdrop-filter:backdrop-blur-xs fixed inset-0 z-50 [opacity:calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-200 data-[swiping]:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0",
 				className,
 			)}
 			{...props}
@@ -53,14 +53,17 @@ function DrawerContent({
 				<DrawerPrimitive.Popup
 					data-slot="drawer-content"
 					className={cn(
-						"bg-background w-full rounded-t-2xl shadow-lg flex flex-col text-sm max-h-[85vh] outline-none transition-transform duration-200 data-starting-style:translate-y-full data-ending-style:translate-y-full",
+						"bg-background w-full rounded-t-2xl shadow-lg flex flex-col text-sm max-h-[85dvh] outline-none [transform:translateY(var(--drawer-swipe-movement-y))] transition-[transform] duration-[calc(350ms*var(--drawer-swipe-strength,1))] ease-[cubic-bezier(0.32,0.72,0,1)] data-[swiping]:select-none data-[swiping]:transition-none data-starting-style:[transform:translateY(100%)] data-ending-style:[transform:translateY(100%)]",
 						className,
 					)}
 					{...props}
 				>
 					{/* Drag handle indicator */}
-					<div className="mx-auto mt-3 mb-1 h-1 w-10 shrink-0 rounded-full bg-border" />
-					<DrawerPrimitive.Content className="overflow-y-auto flex-1">
+					<div
+						aria-hidden="true"
+						className="mx-auto mt-3 mb-1 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30"
+					/>
+					<DrawerPrimitive.Content className="overflow-y-auto overscroll-y-contain flex-1">
 						{children}
 					</DrawerPrimitive.Content>
 					{showCloseButton && (
@@ -129,11 +132,11 @@ function DrawerDescription({
 
 export {
 	Drawer,
-	DrawerTrigger,
 	DrawerClose,
 	DrawerContent,
-	DrawerHeader,
-	DrawerFooter,
-	DrawerTitle,
 	DrawerDescription,
+	DrawerFooter,
+	DrawerHeader,
+	DrawerTitle,
+	DrawerTrigger,
 };

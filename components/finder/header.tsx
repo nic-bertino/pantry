@@ -1,9 +1,9 @@
 "use client";
 
+import { LanguagesIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LanguagesIcon } from "lucide-react";
 import { useTranslations } from "@/lib/i18n/use-translations";
 import type { Locale } from "@/lib/types/location";
 
@@ -21,19 +21,19 @@ export function Header() {
 	};
 
 	return (
-		<header className="bg-primary text-primary-foreground">
+		<header className="bg-primary pt-[env(safe-area-inset-top)] text-primary-foreground dark:border-b dark:border-border dark:bg-card dark:text-foreground">
 			<div className="container mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-0.5">
 				<h1 className="min-w-0 text-sm font-medium">
 					<Link
 						href={`/${locale}`}
-						className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
+						className="inline-flex min-h-11 items-center gap-1.5 rounded-md transition-opacity hover:opacity-80 active:opacity-70"
 					>
 						<Image
 							src="/pantry-app.svg"
 							alt=""
 							width={20}
 							height={20}
-							className="w-5 h-5 shrink-0 brightness-0 invert"
+							className="h-5 w-5 shrink-0 brightness-0 invert"
 							priority
 						/>
 						{t("appTitle")}
@@ -43,7 +43,7 @@ export function Header() {
 					type="button"
 					onClick={toggleLocale}
 					lang={otherLocale}
-					className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-primary-foreground hover:bg-primary-foreground/10 transition-colors"
+					className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm text-primary-foreground transition-colors hover:bg-primary-foreground/10 active:bg-primary-foreground/15 dark:text-foreground dark:hover:bg-muted dark:active:bg-muted"
 				>
 					<LanguagesIcon className="h-4 w-4" aria-hidden="true" />
 					{otherLocale === "es" ? "Español" : "English"}

@@ -38,7 +38,9 @@ describe("LocationCard", () => {
 	it("leaves a click meant for a new tab to the browser", () => {
 		const onClick = vi.fn();
 		render(<LocationCard location={location} now={now} onClick={onClick} />);
-		const followed = fireEvent.click(screen.getByRole("link"), { metaKey: true });
+		const followed = fireEvent.click(screen.getByRole("link"), {
+			metaKey: true,
+		});
 		expect(onClick).not.toHaveBeenCalled();
 		expect(followed).toBe(true);
 	});
@@ -54,7 +56,9 @@ describe("LocationCard", () => {
 		const { rerender } = render(<LocationCard location={location} now={now} />);
 		expect(screen.queryByText(/milesAway/)).toBeNull();
 
-		rerender(<LocationCard location={{ ...location, distance: 13.46 }} now={now} />);
+		rerender(
+			<LocationCard location={{ ...location, distance: 13.46 }} now={now} />,
+		);
 		expect(screen.getByText("milesAway 13.5")).toBeInTheDocument();
 	});
 
@@ -62,5 +66,16 @@ describe("LocationCard", () => {
 		const eligibility = { en: "ID required", es: "Se requiere identificación" };
 		render(<LocationCard location={{ ...location, eligibility }} now={now} />);
 		expect(screen.getByText("reqId")).toBeInTheDocument();
+	});
+
+	it("surfaces walk-up and drive-through service tags on the card", () => {
+		render(
+			<LocationCard
+				location={{ ...location, tags: ["Walk-up", "Drive-through"] }}
+				now={now}
+			/>,
+		);
+		expect(screen.getByText("walkUp")).toBeInTheDocument();
+		expect(screen.getByText("driveThrough")).toBeInTheDocument();
 	});
 });

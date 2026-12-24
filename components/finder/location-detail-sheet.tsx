@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import {
 	Drawer,
+	DrawerClose,
 	DrawerContent,
 	DrawerDescription,
 	DrawerTitle,
@@ -44,6 +45,7 @@ export function LocationDetailSheet({
 						titleRef={titleRef}
 						Title={DrawerTitle}
 						Description={DrawerDescription}
+						Close={DrawerClose}
 						onClose={() => onOpenChange(false)}
 					/>
 				</div>

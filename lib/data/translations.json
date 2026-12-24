@@ -145,7 +145,12 @@
 		"showAllDistances": "Show all distances",
 		"seeOpenToday": "See {count} open today",
 		"seeOpenTomorrow": "See {count} open tomorrow",
-		"seeOpenThisWeek": "See {count} open this week"
+		"seeOpenThisWeek": "See {count} open this week",
+		"distanceAnyShort": "Any",
+		"distanceMilesShort": "{miles} mi",
+		"share": "Share",
+		"linkCopied": "Link copied",
+		"changeLocation": "Change location"
 	},
 	"es": {
 		"skipToContent": "Saltar al contenido principal",
@@ -293,6 +298,11 @@
 		"showAllDistances": "Mostrar todas las distancias",
 		"seeOpenToday": "Ver {count} abierto{s} hoy",
 		"seeOpenTomorrow": "Ver {count} abierto{s} mañana",
-		"seeOpenThisWeek": "Ver {count} abierto{s} esta semana"
+		"seeOpenThisWeek": "Ver {count} abierto{s} esta semana",
+		"distanceAnyShort": "Todas",
+		"distanceMilesShort": "{miles} mi",
+		"share": "Compartir",
+		"linkCopied": "Enlace copiado",
+		"changeLocation": "Cambiar ubicación"
 	}
 }

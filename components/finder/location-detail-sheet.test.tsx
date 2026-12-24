@@ -1,8 +1,15 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withSourceText } from "@/lib/schedule/closures";
 import type { DisplayLocation } from "@/lib/types/location";
 import { LocationDetailSheet } from "./location-detail-sheet";
+import { buildDirectionsUrl } from "./location-details";
 
 vi.mock("@/lib/i18n/use-translations", () => ({
 	useTranslations: () => ({
@@ -33,7 +40,10 @@ const location: DisplayLocation = {
 	availability: { status: "unknown" },
 };
 
-function openSheet(overrides: Partial<DisplayLocation> = {}, onOpenChange = vi.fn()) {
+function openSheet(
+	overrides: Partial<DisplayLocation> = {},
+	onOpenChange = vi.fn(),
+) {
 	render(
 		<LocationDetailSheet
 			location={{ ...location, ...overrides }}
@@ -60,7 +70,7 @@ describe("LocationDetailSheet", () => {
 		expect(directions).toHaveTextContent(/^directions$/);
 		expect(directions).toHaveAttribute(
 			"href",
-			`https://maps.google.com/?q=${encodeURIComponent("123 Main St, San Diego, CA 92101")}`,
+			`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent("123 Main St, San Diego, CA 92101")}`,
 		);
 		expect(call).toHaveTextContent(/^call$/);
 		expect(call).toHaveAttribute("href", "tel:7607076681");
@@ -75,16 +85,46 @@ describe("LocationDetailSheet", () => {
 	});
 
 	it("gives the same distance as the list, and none when there is none", () => {
-		expect(openSheet({ distance: 46.24 }).getByText("aboutMilesAway 46.2")).toBeInTheDocument();
+		expect(
+			openSheet({ distance: 46.24 }).getByText("aboutMilesAway 46.2"),
+		).toBeInTheDocument();
 		cleanup();
 		expect(openSheet().queryByText(/aboutMilesAway/)).toBeNull();
+	});
+
+	it("builds Apple Maps directions on iOS and Google Maps directions elsewhere", () => {
+		const address = "123 Main St, San Diego, CA 92101";
+		expect(buildDirectionsUrl(address, true)).toBe(
+			`https://maps.apple.com/?daddr=${encodeURIComponent(address)}`,
+		);
+		expect(buildDirectionsUrl(address, false)).toBe(
+			`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`,
+		);
 	});
 
 	it("has a close button", () => {
 		const onOpenChange = vi.fn();
 		const sheet = openSheet({}, onOpenChange);
 		fireEvent.click(sheet.getByRole("button", { name: "close" }));
-		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(onOpenChange).toHaveBeenCalled();
+		expect(onOpenChange.mock.calls[0]?.[0]).toBe(false);
+	});
+
+	it("shares the place via navigator.share when available", () => {
+		const share = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "share", {
+			value: share,
+			configurable: true,
+			writable: true,
+		});
+		const sheet = openSheet();
+		fireEvent.click(sheet.getByRole("button", { name: "share" }));
+		expect(share).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "Pantry One",
+				url: expect.stringContaining("?loc=pantry-one"),
+			}),
+		);
 	});
 
 	it("says how visitors are served", () => {
@@ -102,10 +142,15 @@ describe("LocationDetailSheet", () => {
 		expect(details.getByText("address").nextElementSibling).toHaveTextContent(
 			"123 Main St, San Diego, CA 92101",
 		);
-		expect(details.getByText("phone").nextElementSibling).toHaveTextContent("760-707-6681");
-		expect(details.getByText("website").nextElementSibling).toHaveTextContent("example.org/food");
+		expect(details.getByText("phone").nextElementSibling).toHaveTextContent(
+			"760-707-6681",
+		);
+		expect(details.getByText("website").nextElementSibling).toHaveTextContent(
+			"example.org/food",
+		);
 
-		const hrefs = (links: HTMLElement[]) => links.map((link) => link.getAttribute("href"));
+		const hrefs = (links: HTMLElement[]) =>
+			links.map((link) => link.getAttribute("href"));
 		const actions = sheet.getAllByRole("link").slice(-2);
 		expect(hrefs(details.getAllByRole("link"))).toEqual([
 			...hrefs(actions),
@@ -115,7 +160,9 @@ describe("LocationDetailSheet", () => {
 
 	it("dials an extension after a pause instead of running it into the number", () => {
 		const phoneHref = (phone: string) => {
-			const href = openSheet({ phone }).getByRole("link", { name: phone }).getAttribute("href");
+			const href = openSheet({ phone })
+				.getByRole("link", { name: phone })
+				.getAttribute("href");
 			cleanup();
 			return href;
 		};
@@ -136,30 +183,46 @@ describe("LocationDetailSheet", () => {
 
 	it("gives the place's note its own section, after the hours and before the details", () => {
 		const sheet = openSheet({
-			description: { en: "Wednesday: walk up\nThursday: drive through only", es: "" },
+			description: {
+				en: "Wednesday: walk up\nThursday: drive through only",
+				es: "",
+			},
 			rawScheduleText: { en: "Wed-Thu 9:00 AM - 11:00 AM", es: "" },
 		});
 		const heading = sheet.getByRole("heading", { name: "goodToKnow" });
-		const note = within(heading.parentElement as HTMLElement).getByText(/Wednesday: walk up/);
+		const note = within(heading.parentElement as HTMLElement).getByText(
+			/Wednesday: walk up/,
+		);
 
 		// One line per day stays one line per day
-		expect(note.textContent).toBe("Wednesday: walk up\nThursday: drive through only");
+		expect(note.textContent).toBe(
+			"Wednesday: walk up\nThursday: drive through only",
+		);
 		expect(note).toHaveClass("whitespace-pre-line");
 		const follows = Node.DOCUMENT_POSITION_FOLLOWING;
 		expect(
-			sheet.getByRole("heading", { name: "hours" }).compareDocumentPosition(heading) & follows,
+			sheet
+				.getByRole("heading", { name: "hours" })
+				.compareDocumentPosition(heading) & follows,
 		).toBeTruthy();
 		expect(
-			heading.compareDocumentPosition(sheet.getByRole("region", { name: "details" })) & follows,
+			heading.compareDocumentPosition(
+				sheet.getByRole("region", { name: "details" }),
+			) & follows,
 		).toBeTruthy();
 	});
 
 	it("leaves the section out when the place has no note", () => {
-		expect(openSheet().queryByRole("heading", { name: "goodToKnow" })).toBeNull();
+		expect(
+			openSheet().queryByRole("heading", { name: "goodToKnow" }),
+		).toBeNull();
 	});
 
 	describe("closure note", () => {
-		const hours = { open: { hour: 9, minute: 0 }, close: { hour: 12, minute: 0 } };
+		const hours = {
+			open: { hour: 9, minute: 0 },
+			close: { hour: 12, minute: 0 },
+		};
 		const monday = (en: string) =>
 			withSourceText({
 				...location,

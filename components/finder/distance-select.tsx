@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
 import { type DistanceRing, RING_MILES } from "@/lib/geo/distance-ring";
 import { useTranslations } from "@/lib/i18n/use-translations";
 import type { DisplayLocation } from "@/lib/types/location";
@@ -15,8 +14,8 @@ interface DistanceSelectProps {
 }
 
 /**
- * How far to look. A native select, so each phone opens its own picker.
- * Filled while it is hiding places, the one control here that does.
+ * How far to look. One-tap segmented pills so mobile visitors don't have to
+ * open an OS picker wheel for three choices.
  */
 export function DistanceSelect({
 	locations,
@@ -25,40 +24,51 @@ export function DistanceSelect({
 }: DistanceSelectProps) {
 	const { t } = useTranslations();
 
-	if (!locations.some((location) => location.distance !== undefined)) return null;
+	if (!locations.some((location) => location.distance !== undefined))
+		return null;
 
-	const isActive = distanceFilter !== null;
+	const options: {
+		value: DistanceRing;
+		label: string;
+		ariaLabel: string;
+	}[] = [
+		{
+			value: null,
+			label: t("distanceAnyShort"),
+			ariaLabel: t("anyDistance"),
+		},
+		...RINGS.map((ring) => ({
+			value: ring,
+			label: t("distanceMilesShort", { miles: RING_MILES[ring] }),
+			ariaLabel: t("withinMiles", { miles: RING_MILES[ring] }),
+		})),
+	];
 
 	return (
-		<div className="relative shrink-0">
-			<select
-				aria-label={t("distanceRings")}
-				value={distanceFilter ?? ""}
-				onChange={(event) =>
-					onDistanceChange((event.target.value || null) as DistanceRing)
-				}
-				// 16px on phones: iOS zooms the page into anything smaller
-				className={cn(
-					"h-10 cursor-pointer appearance-none rounded-lg border pr-8 pl-3 text-base outline-none transition-colors [field-sizing:content] focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
-					isActive
-						? "border-primary bg-primary font-medium text-primary-foreground"
-						: "border-border bg-card text-foreground hover:bg-muted",
-				)}
-			>
-				<option value="">{t("anyDistance")}</option>
-				{RINGS.map((ring) => (
-					<option key={ring} value={ring}>
-						{t("withinMiles", { miles: RING_MILES[ring] })}
-					</option>
-				))}
-			</select>
-			<ChevronDownIcon
-				aria-hidden="true"
-				className={cn(
-					"pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2",
-					isActive ? "text-primary-foreground" : "text-muted-foreground",
-				)}
-			/>
-		</div>
+		<fieldset
+			aria-label={t("distanceRings")}
+			className="inline-flex shrink-0 items-center rounded-xl border-0 bg-muted p-0.5 ring-1 ring-border/70"
+		>
+			{options.map((option) => {
+				const selected = distanceFilter === option.value;
+				return (
+					<button
+						key={option.value ?? "any"}
+						type="button"
+						aria-pressed={selected}
+						aria-label={option.ariaLabel}
+						onClick={() => onDistanceChange(option.value)}
+						className={cn(
+							"inline-flex min-h-10 items-center justify-center rounded-[10px] px-2.5 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-3 sm:text-sm",
+							selected
+								? "bg-primary text-primary-foreground shadow-xs"
+								: "text-muted-foreground hover:text-foreground active:bg-background/60",
+						)}
+					>
+						{option.label}
+					</button>
+				);
+			})}
+		</fieldset>
 	);
 }
